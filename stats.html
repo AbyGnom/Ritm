@@ -1,0 +1,147 @@
+<!doctype html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Ритм — статистика</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Rubik:wght@500;700;800&family=Onest:wght@400;500;600&display=fallback" rel="stylesheet">
+<link rel="stylesheet" href="css/base.css?v=e04240aa">
+<link rel="stylesheet" href="css/shared.css?v=979f3d50">
+<link rel="stylesheet" href="css/pages/stats.css?v=c4442910">
+<link rel="stylesheet" href="css/responsive.css?v=759d573f">
+<link rel="preconnect" href="https://cdnjs.cloudflare.com">
+<link rel="preload" as="script" href="https://cdnjs.cloudflare.com/ajax/libs/animejs/3.2.2/anime.min.js">
+<script>document.documentElement.classList.add('fx-pending');setTimeout(function(){document.documentElement.classList.remove('fx-pending')},2500)</script>
+</head>
+<body data-page="stats">
+<div class="view view--desktop">
+<div class="page">
+<div class="wrap">
+
+<header class="topbar">
+<a class="brand" href="index.html">
+<svg width="36" height="36" viewBox="0 0 100 100" aria-hidden="true"><polygon points="30,0 70,0 100,30 100,70 70,100 30,100 0,70 0,30" fill="#2F4BFF"/><path d="M22 54 L36 54 L44 32 L56 70 L64 54 L78 54" fill="none" stroke="#FFC93C" stroke-width="8" stroke-linecap="round" stroke-linejoin="round"/></svg>
+<span class="brand-name">ритм</span>
+</a>
+<nav class="nav" data-nav><span class="nav-pill" aria-hidden="true"></span>
+<a class="nav-link" href="day.html">мой день</a>
+<a class="nav-link" href="schedule.html">расписание</a>
+<a class="nav-link" href="habits.html">привычки</a>
+<a class="nav-link" href="goals.html">цели</a>
+<a class="nav-link is-active" href="stats.html">статистика</a>
+<a class="nav-link nav-link--soon" href="compat.html">совместимость <span class="tag-soon">скоро</span></a>
+</nav>
+<div class="row-8"><a class="bell" href="notifications.html" aria-label="Уведомления: 3 новых"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="#1B1B3A" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 17h12l-1.5-2V11a4.5 4.5 0 0 0-9 0v4L6 17zM10 20h4"/></svg><span class="s-a4c4c9">3</span></a><a class="avatar" href="profile.html" aria-label="Профиль">А</a></div>
+</header>
+
+<div class="s-7abada">
+<div>
+<h1 class="h1">статистика</h1>
+<p class="lead">на основе этого строятся подсказки ритма</p>
+</div>
+<div class="s-ee2a62">
+<span class="s-e86726">неделя</span>
+<span class="s-4a1331">месяц</span>
+<span class="s-4a1331">3 месяца</span>
+</div>
+</div>
+
+<!-- tiles -->
+<div class="s-f34120">
+<div class="s-1ca771"><div class="s-3da50e">опозданий на работу</div><div class="s-a538a4" data-count>2 из 5</div></div>
+<div class="s-ca0be5"><div class="s-3da50e">средний сон</div><div class="s-a538a4" data-count>6 ч 30 мин</div></div>
+<div class="s-b1672b"><div class="s-28c801">дел выполнено</div><div class="s-a538a4" data-count>24 из 31</div></div>
+<div class="s-8bcdbf"><div class="s-3da50e">серия по плану</div><div class="s-a538a4" data-count>4 дня</div></div>
+</div>
+
+<div class="layout">
+
+<div class="col-main">
+
+<!-- arrival -->
+<section class="card">
+<div class="s-f6a33b">
+<h2 class="s-8e7b8e">приход на работу</h2>
+<span class="s-26b70a">нужно к 09:00</span>
+</div>
+<div class="s-6b8272">
+<div class="s-14357b"></div>
+<div class="s-985a35"><span class="s-67ff96">08:55</span><div class="s-7ccc3f"></div></div>
+<div class="s-985a35"><span class="s-67ff96">09:08</span><div class="s-e088c4"></div></div>
+<div class="s-985a35"><span class="s-67ff96">08:58</span><div class="s-fee1f4"></div></div>
+<div class="s-985a35"><span class="s-67ff96">09:12</span><div class="s-3e5b83"></div></div>
+<div class="s-985a35"><span class="s-67ff96">08:52</span><div class="s-64e172"></div></div>
+</div>
+<div class="s-879cc7">
+<span class="s-d2dc0a">пн</span><span class="s-d2dc0a">вт</span><span class="s-d2dc0a">ср</span><span class="s-d2dc0a">чт</span><span class="s-d2dc0a">пт</span>
+</div>
+<div class="s-a4412c">
+<span class="row-8"><span class="s-e3e090"></span>вовремя</span>
+<span class="row-8"><span class="s-661170"></span>опоздание</span>
+<span class="row-8"><span class="s-ea088a"></span>09:00</span>
+</div>
+</section>
+
+<!-- sleep -->
+<section class="card">
+<div class="s-f6a33b">
+<h2 class="s-8e7b8e">сон по ночам</h2>
+<span class="s-26b70a">цель — 7,5 часа</span>
+</div>
+<div class="s-bb5495">
+<div class="s-502873"><span class="s-0842d7">пн</span><div class="s-4826d8"><div class="s-32e420 fx-grow"></div></div><span class="s-51c4f8">6 ч 30</span></div>
+<div class="s-502873"><span class="s-0842d7">вт</span><div class="s-4826d8"><div class="s-4403a0 fx-grow"></div></div><span class="s-51c4f8">5 ч 50</span></div>
+<div class="s-502873"><span class="s-0842d7">ср</span><div class="s-4826d8"><div class="s-e0f745 fx-grow"></div></div><span class="s-51c4f8">7 ч 30</span></div>
+<div class="s-502873"><span class="s-0842d7">чт</span><div class="s-4826d8"><div class="s-4c6fa9 fx-grow"></div></div><span class="s-51c4f8">5 ч 25</span></div>
+<div class="s-502873"><span class="s-0842d7">пт</span><div class="s-4826d8"><div class="s-fc94cb fx-grow"></div></div><span class="s-51c4f8">7 ч 10</span></div>
+</div>
+<p class="s-164c5a">данные на экране — пример.</p>
+</section>
+</div>
+
+<!-- side -->
+<aside class="col-side">
+
+<div class="card card--hint">
+<h2 class="s-63bf68">подсказка</h2>
+<p class="s-309c9d">опоздания были во вторник и четверг — после ночей с недосыпом (5 ч 50 и 5 ч 25).</p>
+<p class="s-a336c9">попробуй отбой на 10 минут раньше — и подъём тоже.</p>
+<a class="s-bba74b" href="day.html">принять</a>
+</div>
+
+<div class="card">
+<h2 class="s-fadc23">привычки</h2>
+<div class="s-bb5495">
+<div class="s-c89478"><span class="fw-600">отбой до 23:00</span><span class="s-245375"><i class="s-bd12b9"></i><i class="s-c80626"></i><i class="s-bd12b9"></i><i class="s-c80626"></i><i class="s-bd12b9"></i></span></div>
+<div class="s-c89478"><span class="fw-600">прогулка вечером</span><span class="s-245375"><i class="s-bd12b9"></i><i class="s-bd12b9"></i><i class="s-bd12b9"></i><i class="s-c80626"></i><i class="s-bd12b9"></i></span></div>
+</div>
+</div>
+
+</aside>
+</div>
+
+</div>
+</div>
+</div>
+<div class="view view--mobile">
+<div class="s-006035">
+<header class="s-9d853e"><a class="brand" href="day.html"><svg width="32" height="32" viewBox="0 0 100 100" aria-hidden="true"><polygon points="30,0 70,0 100,30 100,70 70,100 30,100 0,70 0,30" fill="#2F4BFF"/><path d="M22 54 L36 54 L44 32 L56 70 L64 54 L78 54" fill="none" stroke="#FFC93C" stroke-width="8" stroke-linecap="round" stroke-linejoin="round"/></svg><span class="h-24">ритм</span></a><div class="row-8"><a class="bell" href="notifications.html" aria-label="Уведомления: 3 новых"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="#1B1B3A" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 17h12l-1.5-2V11a4.5 4.5 0 0 0-9 0v4L6 17zM10 20h4"/></svg><span class="s-a4c4c9">3</span></a><a class="avatar" href="profile.html" aria-label="Профиль">А</a></div></header>
+<main class="s-ab4ccc">
+<div><h1 class="s-adcd23">статистика</h1><p class="s-7c1932">на ней строятся подсказки ритма</p></div><div class="s-8ac551"><span class="s-967fe5">неделя</span><span class="s-8d5ab8">месяц</span><span class="s-8d5ab8">3 месяца</span></div><div class="s-8ac551"><div class="s-4443d8"><div class="s-6be849">опозданий</div><div class="s-8977bb">2 из 5</div></div><div class="s-9133b3"><div class="s-6be849">средний сон</div><div class="s-8977bb">6 ч 30</div></div><div class="s-3a084b"><div class="s-6be849">дел сделано</div><div class="s-8977bb">24 из 31</div></div></div><div class="s-7e058d"><div class="s-79379f"><b>приход на работу</b><span class="s-b14a5c">нужно к 09:00</span></div><div class="s-38d71a"><div class="s-e44bf8"><span class="s-185629"></span><span class="s-282e68">08:55</span><span class="s-81faeb">пн</span></div><div class="s-e44bf8"><span class="s-46002e"></span><span class="s-282e68">09:08</span><span class="s-81faeb">вт</span></div><div class="s-e44bf8"><span class="s-185629"></span><span class="s-282e68">08:58</span><span class="s-81faeb">ср</span></div><div class="s-e44bf8"><span class="s-46002e"></span><span class="s-282e68">09:12</span><span class="s-81faeb">чт</span></div><div class="s-e44bf8"><span class="s-185629"></span><span class="s-282e68">08:52</span><span class="s-81faeb">пт</span></div></div></div><div class="s-7e058d"><div class="s-09eeb6"><b>сон по ночам</b><span class="s-b14a5c">цель — 7,5 часа</span></div><div class="s-e6a0d8"><div class="s-e752cb"><span class="s-3c88b6">6 ч 30</span><span class="s-2f0946"></span><span class="s-81faeb">пн</span></div><div class="s-e752cb"><span class="s-3c88b6">5 ч 50</span><span class="s-56f0f1"></span><span class="s-81faeb">вт</span></div><div class="s-e752cb"><span class="s-3c88b6">7 ч 30</span><span class="s-056132"></span><span class="s-81faeb">ср</span></div><div class="s-e752cb"><span class="s-3c88b6">5 ч 25</span><span class="s-19a4fa"></span><span class="s-81faeb">чт</span></div><div class="s-e752cb"><span class="s-3c88b6">7 ч 10</span><span class="s-25a526"></span><span class="s-81faeb">пт</span></div></div></div><div class="s-90857f"><div class="s-856862">подсказка</div><div class="s-7d987e">опоздания — во вторник и четверг, после ночей с недосыпом.</div><div class="s-8ac551"><a class="s-b87cc8" href="day.html">принять</a></div></div><div class="s-b14a5c">данные на экране — пример.</div>
+</main>
+<nav class="s-cbd2e4" aria-label="Основное меню" data-nav><a class="s-356020" href="day.html"><svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="#4B4B70" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3.5" y="5" width="17" height="15" rx="3"/><path d="M8 3v4M16 3v4M3.5 10h17"/></svg>мой день</a><a class="s-356020" href="schedule.html"><svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="#4B4B70" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 7h16M4 12h16M4 17h10"/></svg>расписание</a><a class="s-c70ee3" href="add-task.html" aria-label="Добавить дело"><svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="#FFFFFF" stroke-width="3" stroke-linecap="round" aria-hidden="true"><path d="M12 4v16M4 12h16"/></svg></a><a class="s-ed3467" href="stats.html"><svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="#2F4BFF" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 20V10M12 20V4M19 20v-7"/></svg>статистика</a><a class="s-356020" href="compat.html"><svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="#4B4B70" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="9" cy="12" r="6"/><circle cx="15" cy="12" r="6"/></svg>вдвоём</a></nav>
+</div>
+</div>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/animejs/3.2.2/anime.min.js"></script>
+<script src="js/data/mock.js?v=527d90d2"></script>
+<script src="js/pages.js"></script>
+<script src="js/core/fx.js?v=6f94340a"></script>
+<script src="js/core/nav.js?v=cdb55f76"></script>
+<script src="js/core/pjax.js?v=f49a0187"></script>
+<script src="js/core/transitions.js?v=b37394f2"></script>
+<script src="js/core/menu.js?v=582e757b"></script>
+<script src="js/main.js?v=d3a9bb43"></script>
+</body>
+</html>

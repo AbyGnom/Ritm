@@ -1,0 +1,70 @@
+/* стили страницы edit-task */
+.s-e7dbb9 {
+  background: #FFFFFF;
+  border: 2px solid #B3261E;
+  color: #B3261E;
+  border-radius: 999px;
+  padding: 12px 24px;
+  font-weight: 600;
+  font-size: 16px;
+  text-align: center;
+}
+.s-876199 {
+  margin: 0 0 12px;
+}
+.s-b6c37b {
+  margin: 0;
+  font-size: 15px;
+}
+.s-c84d14 {
+  background: #FFFFFF;
+  border: 2px solid #1B1B3A;
+  border-radius: 999px;
+  padding: 6px 12px;
+  font-weight: 600;
+  font-size: 14px;
+}
+.s-353d8c {
+  background: #A8E6C9;
+  border: 2px solid #1B1B3A;
+  border-radius: 999px;
+  padding: 6px 12px;
+  font-weight: 600;
+  font-size: 14px;
+}
+.s-456d43 {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  background: #FFFFFF;
+  border: 2px solid #1B1B3A;
+  border-radius: 16px;
+  padding: 8px 12px;
+  font-size: 14px;
+}
+.s-e46a47 {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  background: #FFFFFF;
+  border: 2px solid #EFE7D6;
+  border-radius: 16px;
+  padding: 8px 12px;
+  font-size: 14px;
+}
+.s-ce2562 {
+  padding: 8px 20px 22px;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+.s-741288 {
+  background: #FFFFFF;
+  border: 2px solid #B3261E;
+  color: #B3261E;
+  border-radius: 999px;
+  padding: 9px;
+  font-weight: 600;
+  font-size: 15px;
+  text-align: center;
+}

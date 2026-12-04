@@ -1,0 +1,307 @@
+<!doctype html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Ритм — привычки</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Rubik:wght@500;700;800&family=Onest:wght@400;500;600&display=fallback" rel="stylesheet">
+<link rel="stylesheet" href="css/base.css?v=e04240aa">
+<link rel="stylesheet" href="css/shared.css?v=979f3d50">
+<link rel="stylesheet" href="css/pages/habits.css?v=719697bb">
+<link rel="stylesheet" href="css/responsive.css?v=759d573f">
+<link rel="preconnect" href="https://cdnjs.cloudflare.com">
+<link rel="preload" as="script" href="https://cdnjs.cloudflare.com/ajax/libs/animejs/3.2.2/anime.min.js">
+<script>document.documentElement.classList.add('fx-pending');setTimeout(function(){document.documentElement.classList.remove('fx-pending')},2500)</script>
+</head>
+<body data-page="habits">
+<div class="view view--desktop">
+<div class="page">
+<div class="wrap">
+
+<header class="topbar">
+<a class="brand" href="index.html">
+<svg width="36" height="36" viewBox="0 0 100 100" aria-hidden="true"><polygon points="30,0 70,0 100,30 100,70 70,100 30,100 0,70 0,30" fill="#2F4BFF"/><path d="M22 54 L36 54 L44 32 L56 70 L64 54 L78 54" fill="none" stroke="#FFC93C" stroke-width="8" stroke-linecap="round" stroke-linejoin="round"/></svg>
+<span class="brand-name">ритм</span>
+</a>
+<nav class="nav" data-nav><span class="nav-pill" aria-hidden="true"></span>
+<a class="nav-link" href="day.html">мой день</a>
+<a class="nav-link" href="schedule.html">расписание</a>
+<a class="nav-link is-active" href="habits.html">привычки</a>
+<a class="nav-link" href="goals.html">цели</a>
+<a class="nav-link" href="stats.html">статистика</a>
+<a class="nav-link nav-link--soon" href="compat.html">совместимость <span class="s-807537">скоро</span></a>
+</nav>
+<div class="row-8"><a class="bell" href="notifications.html" aria-label="Уведомления: 3 новых"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="#1B1B3A" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 17h12l-1.5-2V11a4.5 4.5 0 0 0-9 0v4L6 17zM10 20h4"/></svg><span class="s-a4c4c9">3</span></a><a class="avatar" href="profile.html" aria-label="Профиль">А</a></div>
+</header>
+
+<div class="s-7abada">
+<div>
+<h1 class="h1">привычки</h1>
+<p class="lead">маленькие шаги — каждая привычка сама появляется в плане дня и в расписании</p>
+</div>
+<a class="s-2140dc fx-btn" href="new-habit.html">
+<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#FFFFFF" stroke-width="3" stroke-linecap="round" aria-hidden="true"><path d="M12 4v16M4 12h16"/></svg>новая привычка</a>
+</div>
+
+<!-- tiles -->
+<div class="s-f34120">
+<div class="s-1ca771"><div class="s-3da50e">самая длинная серия</div><div class="s-a538a4" data-count>5 дней</div></div>
+<div class="s-b1672b"><div class="s-28c801">сегодня выполнено</div><div class="s-a538a4" data-count>1 из 4</div></div>
+<div class="s-ca0be5"><div class="s-3da50e">за неделю</div><div class="s-a538a4" data-count>13 из 20</div></div>
+<div class="s-8bcdbf"><div class="s-3da50e">вместе с друзьями</div><div class="s-a538a4" data-count>2 привычки</div></div>
+</div>
+
+<div class="layout">
+
+<!-- main column -->
+<div class="col-main">
+
+<section class="card">
+<div class="s-1cd3ac">
+<h2 class="s-99541b">мои привычки</h2>
+<span class="s-26b70a">пятница, 27 ноября</span>
+</div>
+
+<div class="s-c79134">
+<div class="s-a55cfc"></div>
+<div class="s-908614"><span class="s-c097f8">пн</span><span class="s-c097f8">вт</span><span class="s-c097f8">ср</span><span class="s-c097f8">чт</span><span class="s-15fafc">пт</span><span class="s-c097f8">сб</span><span class="s-c097f8">вс</span></div>
+<div class="s-d07185"></div>
+</div>
+
+<div class="s-20487c">
+
+<!-- habit 1 done -->
+<div class="s-70bc39">
+<div class="s-a55cfc">
+<div class="s-d302a7">подъём в 07:20</div>
+<div class="note">из подсказки ритма · серия 5</div>
+</div>
+<div class="s-908614">
+<i class="s-5e42e7"></i>
+<i class="s-5e42e7"></i>
+<i class="s-5e42e7"></i>
+<i class="s-5e42e7"></i>
+<i class="s-5e42e7"></i>
+<i class="s-dd92fe"></i>
+<i class="s-dd92fe"></i>
+</div>
+<svg class="s-304f34" width="44" height="44" viewBox="0 0 44 44" role="img" aria-label="Выполнено сегодня"><circle cx="22" cy="22" r="19" fill="#3FBF8A" stroke="#1B1B3A" stroke-width="2.5"/><path d="M13 22.5l6 6L31 16" fill="none" stroke="#1B1B3A" stroke-width="3.2" stroke-linecap="round" stroke-linejoin="round"/></svg>
+</div>
+
+<!-- habit 2 -->
+<div class="s-554dc5">
+<div class="s-a55cfc">
+<div class="s-d302a7">вечерняя прогулка</div>
+<div class="note">19:00 · 30 мин · серия 3</div>
+</div>
+<div class="s-908614">
+<i class="s-5e42e7"></i>
+<i class="s-5e42e7"></i>
+<i class="s-5e42e7"></i>
+<i class="s-7104ea"></i>
+<i class="s-667f50"></i>
+<i class="s-dd92fe"></i>
+<i class="s-dd92fe"></i>
+</div>
+<a class="s-4ae955" href="habits.html" aria-label="Отметить: вечерняя прогулка"></a>
+</div>
+
+<!-- habit 3 -->
+<div class="s-554dc5">
+<div class="s-a55cfc">
+<div class="s-d302a7">читать 20 минут</div>
+<div class="note">21:30 · серия 1</div>
+</div>
+<div class="s-908614">
+<i class="s-7104ea"></i>
+<i class="s-5e42e7"></i>
+<i class="s-7104ea"></i>
+<i class="s-5e42e7"></i>
+<i class="s-667f50"></i>
+<i class="s-dd92fe"></i>
+<i class="s-dd92fe"></i>
+</div>
+<a class="s-4ae955" href="habits.html" aria-label="Отметить: читать 20 минут"></a>
+</div>
+
+<!-- habit 4 -->
+<div class="s-554dc5">
+<div class="s-a55cfc">
+<div class="s-d302a7">зарядка 10 минут</div>
+<div class="note">утром после подъёма · серия 0</div>
+</div>
+<div class="s-908614">
+<i class="s-5e42e7"></i>
+<i class="s-7104ea"></i>
+<i class="s-7104ea"></i>
+<i class="s-7104ea"></i>
+<i class="s-1ff3ed"></i>
+<i class="s-dd92fe"></i>
+<i class="s-dd92fe"></i>
+</div>
+<a class="s-4ae955" href="habits.html" aria-label="Отметить: зарядка 10 минут"></a>
+</div>
+</div>
+
+<div class="s-6c8263">
+<span class="row-8"><i class="s-bd12b9"></i>сделано</span>
+<span class="row-8"><i class="s-6c8c35"></i>сегодня, ещё можно</span>
+<span class="row-8"><i class="s-6e71c9"></i>сегодня, время уходит</span>
+<span class="row-8"><i class="s-c80626"></i>пропущено</span>
+</div>
+<p class="s-e33643">данные на экране — пример.</p>
+</section>
+
+<!-- together -->
+<section class="card">
+<div class="s-6be815">
+<h2 class="s-99541b">привычки вместе</h2>
+<span class="s-26b70a">засчитывается, когда отметились оба · время задаёте вручную, а в pro — из постоянного окна</span>
+</div>
+<div class="s-b6bd6a">
+
+<div class="s-3090c4">
+<div class="s-dae155"><span class="s-1b076a">А</span><span class="s-bc0fc4">М</span></div>
+<div class="s-a55cfc">
+<div class="s-d302a7">прогулка с Марией</div>
+<div class="s-1c639f">по четвергам, 19:00–21:00 · из постоянного окна · серия 4 недели</div>
+</div>
+<span class="s-381a95">на этой неделе: оба отметились</span>
+</div>
+
+<div class="s-93e558">
+<div class="s-dae155"><span class="s-1b076a">А</span><span class="s-9c5c98">К</span></div>
+<div class="s-a55cfc">
+<div class="s-d302a7">утренняя пробежка с Катей</div>
+<div class="note-14">вт, чт, сб · 08:00 · серия 2 недели</div>
+</div>
+<span class="s-cabe62">ждём тебя сегодня</span>
+</div>
+</div>
+</section>
+</div>
+
+<!-- right column -->
+<aside class="col-side">
+
+<div class="card card--hint">
+<div class="row-12">
+<svg width="40" height="40" viewBox="0 0 24 24" fill="none" stroke="#1B1B3A" stroke-width="2.2" stroke-linecap="round" aria-hidden="true"><circle cx="12" cy="12" r="10" fill="#FFFFFF"/><path d="M12 6.5V12l3.5 2"/></svg>
+<h2 class="s-8e7b8e">подсказка</h2>
+</div>
+<p class="s-f0e2eb">ты ложишься позже 23:00 три ночи из пяти. добавь отбой в 22:50 — подъём в 07:20 станет легче.</p>
+<p class="s-e86c61">в дни с отбоем до 23:00 ты не опаздываешь</p>
+<div class="row-wrap-10">
+<a class="s-b0b532" href="habits.html">принять</a>
+<a class="s-5513bc fx-btn" href="habits.html">не сейчас</a>
+</div>
+</div>
+
+<div class="card">
+<h2 class="s-a746ab">общая привычка · неделя</h2>
+<p class="s-c8b357">вечерняя прогулка, цель — 5 раз за неделю у каждого</p>
+<div class="s-bb5495">
+<div><div class="s-6441d7"><span>Катя</span><span>5 из 5</span></div><div class="s-a73692"><div class="s-00fc83 fx-grow"></div></div></div>
+<div><div class="s-6441d7"><span>Мария</span><span>4 из 5</span></div><div class="s-a73692"><div class="s-192a4f fx-grow"></div></div></div>
+<div><div class="s-464bb3"><span>я</span><span>3 из 5</span></div><div class="s-a73692"><div class="s-620687 fx-grow"></div></div></div>
+</div>
+<a class="s-c983ea fx-btn" href="schedule.html">найти время на прогулку</a>
+</div>
+
+<div class="card">
+<h2 class="s-5f3e4b">друзья в ритме</h2>
+<div class="s-20487c">
+<div class="row-12"><span class="s-190a72">К</span><div class="grow"><div class="fw-600">Катя</div><div class="note">пробежка · 6 дней подряд</div></div><a class="s-9a7099 fx-btn" href="habits.html">поддержать</a></div>
+<div class="row-12"><span class="s-8fb63f">Д</span><div class="grow"><div class="fw-600">Дима</div><div class="note">зарядка · пропустил вчера</div></div><a class="s-9a7099 fx-btn" href="habits.html">подбодрить</a></div>
+</div>
+<p class="s-e220c3">друзья видят только те привычки, которые ты сам открыл.</p>
+</div>
+
+</aside>
+</div>
+
+</div>
+</div>
+</div>
+<div class="view view--mobile">
+<div class="s-006035">
+
+<header class="s-5b4d21">
+<a class="icon-btn" href="day.html" aria-label="Назад к моему дню">
+<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="#1B1B3A" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M15 5l-7 7 7 7"/></svg></a>
+<h1 class="s-091c24">привычки</h1>
+<a class="s-d14aa2" href="new-habit.html" aria-label="Новая привычка">
+<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="#FFFFFF" stroke-width="3" stroke-linecap="round" aria-hidden="true"><path d="M12 4v16M4 12h16"/></svg></a>
+</header>
+
+<main class="s-47164c">
+
+<div class="s-2be0d8">
+<div class="s-e6eb9c"><div class="s-6be849">серия</div><div class="s-29e2b0">5 дней</div></div>
+<div class="s-e6eb50"><div class="s-b5cc17">сегодня</div><div class="s-29e2b0">1 из 4</div></div>
+<div class="s-709ffd"><div class="s-6be849">неделя</div><div class="s-29e2b0">13/20</div></div>
+</div>
+
+<!-- habits -->
+<div class="s-60496a">
+
+<div class="s-32837c">
+<svg class="s-304f34" width="44" height="44" viewBox="0 0 44 44" role="img" aria-label="Выполнено"><circle cx="22" cy="22" r="19" fill="#3FBF8A" stroke="#1B1B3A" stroke-width="2.5"/><path d="M13 22.5l6 6L31 16" fill="none" stroke="#1B1B3A" stroke-width="3.2" stroke-linecap="round" stroke-linejoin="round"/></svg>
+<div class="grow"><div class="fw-700">подъём в 07:20</div><div class="s-b14a5c">из подсказки ритма · серия 5</div></div>
+</div>
+
+<div class="s-0ada15">
+<a class="s-4ae955" href="habits.html" aria-label="Отметить: вечерняя прогулка"></a>
+<div class="grow"><div class="fw-700">вечерняя прогулка</div><div class="s-b14a5c">19:00 · серия 3</div></div>
+</div>
+
+<div class="s-0ada15">
+<a class="s-4ae955" href="habits.html" aria-label="Отметить: читать 20 минут"></a>
+<div class="grow"><div class="fw-700">читать 20 минут</div><div class="s-b14a5c">21:30 · серия 1</div></div>
+</div>
+
+<div class="s-0ada15">
+<a class="s-4ae955" href="habits.html" aria-label="Отметить: зарядка"></a>
+<div class="grow"><div class="fw-700">зарядка 10 минут</div><div class="s-b14a5c">утром · время уходит</div></div>
+<span class="s-60485d">скоро конец</span>
+</div>
+</div>
+
+<!-- together -->
+<div class="s-5ff14a">
+<div class="s-4312b8">вместе</div>
+<div class="row-12">
+<div class="s-dae155"><span class="s-950753">А</span><span class="s-98c65d">М</span></div>
+<div class="grow"><div class="fw-700">прогулка с Марией</div><div class="s-cea31e">чт 19:00 · оба отметились · серия 4</div></div>
+</div>
+</div>
+
+<!-- idea -->
+<div class="s-5d6fe6">
+<div class="grow"><div class="s-856862">подсказка</div><div class="s-966e73">добавь отбой в 22:50 — тогда подъём в 07:20 станет легче</div></div>
+<a class="s-7e7bbb" href="habits.html">принять</a>
+</div>
+
+<!-- friends -->
+<div class="s-9cb84f">
+<span class="s-170845">К</span>
+<div class="grow"><div class="fw-600">Катя · 6 дней подряд</div><div class="s-b14a5c">общая привычка: 5 прогулок, у тебя 3</div></div>
+<a class="s-a490bc fx-btn" href="habits.html">поддержать</a>
+</div>
+
+</main>
+</div>
+</div>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/animejs/3.2.2/anime.min.js"></script>
+<script src="js/data/mock.js?v=527d90d2"></script>
+<script src="js/pages.js"></script>
+<script src="js/core/fx.js?v=6f94340a"></script>
+<script src="js/core/nav.js?v=cdb55f76"></script>
+<script src="js/core/pjax.js?v=f49a0187"></script>
+<script src="js/core/transitions.js?v=b37394f2"></script>
+<script src="js/core/menu.js?v=582e757b"></script>
+<script src="js/main.js?v=d3a9bb43"></script>
+</body>
+</html>

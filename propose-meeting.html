@@ -1,0 +1,64 @@
+<!doctype html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Ритм — позвать на встречу</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Rubik:wght@500;700;800&family=Onest:wght@400;500;600&display=fallback" rel="stylesheet">
+<link rel="stylesheet" href="css/base.css?v=e04240aa">
+<link rel="stylesheet" href="css/shared.css?v=979f3d50">
+<link rel="stylesheet" href="css/pages/propose-meeting.css?v=31f39daf">
+<link rel="stylesheet" href="css/responsive.css?v=759d573f">
+<link rel="preconnect" href="https://cdnjs.cloudflare.com">
+<link rel="preload" as="script" href="https://cdnjs.cloudflare.com/ajax/libs/animejs/3.2.2/anime.min.js">
+<script>document.documentElement.classList.add('fx-pending');setTimeout(function(){document.documentElement.classList.remove('fx-pending')},2500)</script>
+</head>
+<body data-page="propose-meeting">
+<div class="view view--desktop">
+<div class="page">
+<div class="wrap">
+
+<!-- top bar -->
+<header class="topbar">
+<a class="brand" href="index.html">
+<svg width="36" height="36" viewBox="0 0 100 100" aria-hidden="true"><polygon points="30,0 70,0 100,30 100,70 70,100 30,100 0,70 0,30" fill="#2F4BFF"/><path d="M22 54 L36 54 L44 32 L56 70 L64 54 L78 54" fill="none" stroke="#FFC93C" stroke-width="8" stroke-linecap="round" stroke-linejoin="round"/></svg>
+<span class="brand-name">ритм</span>
+</a>
+<nav class="nav" data-nav><span class="nav-pill" aria-hidden="true"></span>
+<a class="nav-link" href="day.html">мой день</a>
+<a class="nav-link is-active" href="schedule.html">расписание</a>
+<a class="nav-link" href="habits.html">привычки</a>
+<a class="nav-link" href="goals.html">цели</a>
+<a class="nav-link" href="stats.html">статистика</a>
+<a class="nav-link nav-link--soon" href="compat.html">совместимость <span class="tag-soon">скоро</span></a>
+</nav>
+<div class="row-8"><a class="bell" href="notifications.html" aria-label="Уведомления: 3 новых"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="#1B1B3A" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 17h12l-1.5-2V11a4.5 4.5 0 0 0-9 0v4L6 17zM10 20h4"/></svg><span class="s-a4c4c9">3</span></a><a class="avatar" href="profile.html" aria-label="Профиль">А</a></div>
+</header>
+
+<div class="s-a98a18"><a class="s-bea841" href="schedule.html"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#4B4B70" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M15 5l-7 7 7 7"/></svg>назад</a><h1 class="h1">позвать на встречу</h1><p class="lead">выбери окно из расписания — отправим приглашение</p></div><div class="layout"><div class="col-main"><section class="card"><h2 class="s-216268">позвать на встречу</h2><div class="s-7722cf"><div><label class="s-90f609" for="pm-what">что делаем?</label><input class="s-89627b" id="pm-what" type="text" value="вечерняя прогулка"></div><fieldset class="s-b2e9a6"><legend class="s-d6700f">кого зовём</legend><div class="row-wrap-10"><label class="s-f7c46a"><input type="checkbox" checked><span class="s-661516">К</span>Катя</label><label class="s-f7c46a"><input type="checkbox" checked><span class="s-358f2e">М</span>Мария</label><label class="s-f7c46a"><input type="checkbox" checked><span class="s-af02e7">Д</span>Дима</label></div></fieldset><fieldset class="s-a8182f"><legend class="s-d6700f">когда — окна, где свободны все выбранные</legend><label class="s-185031"><input type="radio" name="win" checked><span><b>сегодня · 19:30–21:00</b><br><span class="note-14">1,5 часа · Катя, Мария, Дима</span></span></label><label class="s-6b05d1"><input type="radio" name="win"><span><b>сб · 12:00–16:00</b><br><span class="note-14">4 часа · если без Димы</span></span></label><label class="s-6b05d1"><input type="radio" name="win"><span><b>вс · 15:00–18:00</b><br><span class="note-14">3 часа · если только Катя и Дима</span></span></label></fieldset><div class="s-e80cfa"><div class="s-3f708a"><div><label class="s-90f609" for="pm-start">начало</label><input class="s-89627b" id="pm-start" type="text" value="19:30"></div></div><div class="s-3f708a"><div><label class="s-90f609" for="pm-dur">длительность</label><input class="s-89627b" id="pm-dur" type="text" value="1 ч"></div></div></div><div><label class="s-90f609" for="pm-note">сообщение (необязательно)</label><textarea class="s-8768bd" id="pm-note" rows="3">встречаемся у входа в парк</textarea></div><div class="s-230928"><a class="s-4bda48 fx-btn" href="notifications.html">отправить приглашение</a><a class="s-a20f4e fx-btn" href="friend-profile.html">отмена</a></div></div></section></div><div class="col-side"><section class="card card--hint"><div class="s-67ff96">так увидят друзья</div><div class="s-bf5dc5"><div class="s-133d27"><span class="s-50ffbc">А</span><b>Алекс зовёт</b></div><div class="s-4197a4">вечерняя прогулка</div><div class="muted">сегодня · 19:30–20:30</div><div class="s-18faad">встречаемся у входа в парк</div></div></section><section class="card"><h2 class="s-060850">как это работает</h2><p class="s-4b2b60">друг получит уведомление и ответит: «иду», «другое время» или «не смогу».</p><p class="s-4b2b60">когда согласятся, встреча появится в плане «мой день» у каждого как дело.</p><p class="s-47c25e">друзья видят только само приглашение, а не остальной твой план.</p></section></div></div><p class="s-1a1416">данные на экране — пример.</p>
+</div>
+</div>
+</div>
+<div class="view view--mobile">
+<div class="s-006035">
+
+<header class="s-55f0cc"><a class="icon-btn" href="friend-profile.html" aria-label="Назад"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="#1B1B3A" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M15 5l-7 7 7 7"/></svg></a><span class="s-5ef68d">позвать</span><span class="s-06e036"></span></header>
+<main class="s-ab4ccc">
+<div><label class="s-2d24aa" for="pmm-what">что делаем?</label><input class="s-144194" id="pmm-what" type="text" value="вечерняя прогулка"></div><div><div class="s-42647c">кого зовём</div><div class="s-8ac551"><label class="s-586a4f"><input class="s-84bf42" type="checkbox" checked>Катя</label><label class="s-586a4f"><input class="s-84bf42" type="checkbox" checked>Мария</label><label class="s-586a4f"><input class="s-84bf42" type="checkbox" checked>Дима</label></div></div><div><div class="s-42647c">когда (свободны все)</div><div class="s-7378a5"><label class="s-c0dece"><input type="radio" name="pmm" checked><span class="s-1c639f"><b>сегодня 19:30–21:00</b> · все трое</span></label><label class="s-298fac"><input type="radio" name="pmm"><span class="s-1c639f"><b>сб 12:00–16:00</b> · без Димы</span></label><label class="s-298fac"><input type="radio" name="pmm"><span class="s-1c639f"><b>вс 15:00–18:00</b> · Катя и Дима</span></label></div></div><div class="s-2cf1eb">когда согласятся, встреча появится в плане у каждого. друзья видят только приглашение.</div>
+</main>
+<div class="s-f4bb55"><a class="s-8d58bb fx-btn" href="notifications.html">отправить приглашение</a></div>
+</div>
+</div>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/animejs/3.2.2/anime.min.js"></script>
+<script src="js/data/mock.js?v=527d90d2"></script>
+<script src="js/pages.js"></script>
+<script src="js/core/fx.js?v=6f94340a"></script>
+<script src="js/core/nav.js?v=cdb55f76"></script>
+<script src="js/core/pjax.js?v=f49a0187"></script>
+<script src="js/core/transitions.js?v=b37394f2"></script>
+<script src="js/core/menu.js?v=582e757b"></script>
+<script src="js/main.js?v=d3a9bb43"></script>
+</body>
+</html>

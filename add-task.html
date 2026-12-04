@@ -1,0 +1,203 @@
+<!doctype html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Ритм — новое дело</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Rubik:wght@500;700;800&family=Onest:wght@400;500;600&display=fallback" rel="stylesheet">
+<link rel="stylesheet" href="css/base.css?v=e04240aa">
+<link rel="stylesheet" href="css/shared.css?v=979f3d50">
+<link rel="stylesheet" href="css/pages/add-task.css?v=853180b2">
+<link rel="stylesheet" href="css/responsive.css?v=759d573f">
+<link rel="preconnect" href="https://cdnjs.cloudflare.com">
+<link rel="preload" as="script" href="https://cdnjs.cloudflare.com/ajax/libs/animejs/3.2.2/anime.min.js">
+<script>document.documentElement.classList.add('fx-pending');setTimeout(function(){document.documentElement.classList.remove('fx-pending')},2500)</script>
+</head>
+<body data-page="add-task">
+<div class="view view--desktop">
+<div class="page">
+<div class="wrap">
+
+<header class="topbar">
+<a class="brand" href="index.html">
+<svg width="36" height="36" viewBox="0 0 100 100" aria-hidden="true"><polygon points="30,0 70,0 100,30 100,70 70,100 30,100 0,70 0,30" fill="#2F4BFF"/><path d="M22 54 L36 54 L44 32 L56 70 L64 54 L78 54" fill="none" stroke="#FFC93C" stroke-width="8" stroke-linecap="round" stroke-linejoin="round"/></svg>
+<span class="brand-name">ритм</span>
+</a>
+<nav class="nav" data-nav><span class="nav-pill" aria-hidden="true"></span>
+<a class="nav-link is-active" href="day.html">мой день</a>
+<a class="nav-link" href="schedule.html">расписание</a>
+<a class="nav-link" href="habits.html">привычки</a>
+<a class="nav-link" href="goals.html">цели</a>
+<a class="nav-link" href="stats.html">статистика</a>
+<a class="nav-link nav-link--soon" href="compat.html">совместимость <span class="tag-soon">скоро</span></a>
+</nav>
+<div class="row-8"><a class="bell" href="notifications.html" aria-label="Уведомления: 3 новых"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="#1B1B3A" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 17h12l-1.5-2V11a4.5 4.5 0 0 0-9 0v4L6 17zM10 20h4"/></svg><span class="s-a4c4c9">3</span></a><a class="avatar" href="profile.html" aria-label="Профиль">А</a></div>
+</header>
+
+<div class="s-ceb987">
+<a class="s-bea841" href="day.html">
+<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#4B4B70" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M15 5l-7 7 7 7"/></svg>назад к плану</a>
+<h1 class="s-b0f9c4">новое дело</h1>
+</div>
+
+<div class="layout">
+
+<!-- form -->
+<section class="s-d037c8">
+
+<div>
+<label class="s-dba14c" for="d-title">что делаем?</label>
+<input class="s-d9c67a" id="d-title" type="text" value="пробежка в парке">
+</div>
+
+<div>
+<div class="s-d6700f">категория</div>
+<div class="row-wrap-10">
+<span class="s-69d5a3">работа</span>
+<span class="s-69d5a3">учёба</span>
+<span class="s-cc1195">отдых</span>
+<span class="s-69d5a3">личное</span>
+</div>
+</div>
+
+<div class="s-75373c">
+<div class="s-282223">
+<label class="s-dba14c" for="d-date">день</label>
+<input class="s-65a4ff" id="d-date" type="text" value="сегодня, 27 ноября">
+</div>
+<div class="s-5451f9">
+<label class="s-dba14c" for="d-start">начало</label>
+<input class="s-65a4ff" id="d-start" type="text" value="19:00">
+</div>
+<div class="s-5451f9">
+<label class="s-dba14c" for="d-dur">длительность</label>
+<input class="s-65a4ff" id="d-dur" type="text" value="45 мин">
+</div>
+</div>
+
+<div>
+<div class="s-d6700f">повтор</div>
+<div class="row-wrap-10">
+<span class="s-69d5a3">один раз</span>
+<span class="s-bc83fe">по будням</span>
+<span class="s-69d5a3">каждый день</span>
+<span class="s-69d5a3">свои дни</span>
+</div>
+</div>
+
+<div>
+<div class="s-d6700f">напомнить</div>
+<div class="row-wrap-10">
+<span class="s-69d5a3">не надо</span>
+<span class="s-baef65">за 15 минут</span>
+<span class="s-69d5a3">за час</span>
+</div>
+</div>
+
+<div class="s-f0d36a">
+<a class="s-b7727e fx-btn" href="day.html">добавить в план</a>
+<a class="s-c1fafb fx-btn" href="day.html">отмена</a>
+</div>
+</section>
+
+<!-- preview -->
+<aside class="col-side">
+
+<div class="card">
+<h2 class="s-c92786">так впишется в день</h2>
+<p class="s-c8b357">вечер пятницы</p>
+<div class="s-20487c">
+<div class="s-502873"><span class="s-d6d833">18:00</span><div class="s-7ca78d">свободное время</div></div>
+<div class="s-502873"><span class="s-0cbabe">19:00</span><div class="s-cfb6e9"><div class="fw-700">пробежка в парке</div><div class="s-645e82">45 мин · по будням</div></div></div>
+<div class="s-502873"><span class="s-d6d833">22:50</span><div class="s-0f8cca">отбой</div></div>
+</div>
+</div>
+
+<div class="s-e62239">
+<div class="row-12">
+<svg width="32" height="32" viewBox="0 0 24 24" fill="none" stroke="#1B1B3A" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="10" fill="#FFFFFF"/><path d="M7 12.5l3.2 3.2L17 9"/></svg>
+<h2 class="s-aeef1f">время свободно</h2>
+</div>
+<p class="s-64747f">пересечений нет. после пробежки останется 3 часа до отбоя.</p>
+</div>
+
+</aside>
+</div>
+
+</div>
+</div>
+</div>
+<div class="view view--mobile">
+<div class="s-006035">
+
+<header class="s-55f0cc">
+<a class="icon-btn" href="day.html" aria-label="Закрыть">
+<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="#1B1B3A" stroke-width="2.6" stroke-linecap="round" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg></a>
+<span class="s-5ef68d">новое дело</span>
+<span class="s-06e036"></span>
+</header>
+
+<main class="s-c9e366">
+
+<div>
+<label class="s-b5d7ba" for="m-title">что делаем?</label>
+<input class="s-14caaf" id="m-title" type="text" value="пробежка в парке">
+</div>
+
+<div>
+<div class="s-aea64c">категория</div>
+<div class="s-9a317d">
+<span class="s-1badba">работа</span>
+<span class="s-1badba">учёба</span>
+<span class="s-4f84b5">отдых</span>
+<span class="s-1badba">личное</span>
+</div>
+</div>
+
+<div class="s-cf1604">
+<div class="grow">
+<label class="s-b5d7ba" for="m-start">начало</label>
+<input class="s-14caaf" id="m-start" type="text" value="19:00">
+</div>
+<div class="grow">
+<label class="s-b5d7ba" for="m-dur">длительность</label>
+<input class="s-14caaf" id="m-dur" type="text" value="45 мин">
+</div>
+</div>
+
+<div>
+<div class="s-aea64c">повтор</div>
+<div class="s-9a317d">
+<span class="s-849729">один раз</span>
+<span class="s-d2f549">по будням</span>
+<span class="s-849729">каждый день</span>
+</div>
+</div>
+
+<div class="s-c9989c">
+<svg class="s-304f34" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="#1B1B3A" stroke-width="2.2" stroke-linecap="round" aria-hidden="true"><circle cx="12" cy="12" r="10" fill="#FFFFFF"/><path d="M12 6.5V12l3.5 2"/></svg>
+<div class="s-1c639f"><b>всё свободно.</b> с 19:00 до 19:45 у тебя ничего не запланировано.</div>
+</div>
+
+</main>
+
+<div class="s-3bca53">
+<a class="s-d0dced fx-btn" href="day.html">добавить в план</a>
+<a class="s-948598" href="day.html">отмена</a>
+</div>
+
+</div>
+</div>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/animejs/3.2.2/anime.min.js"></script>
+<script src="js/data/mock.js?v=527d90d2"></script>
+<script src="js/pages.js"></script>
+<script src="js/core/fx.js?v=6f94340a"></script>
+<script src="js/core/nav.js?v=cdb55f76"></script>
+<script src="js/core/pjax.js?v=f49a0187"></script>
+<script src="js/core/transitions.js?v=b37394f2"></script>
+<script src="js/core/menu.js?v=582e757b"></script>
+<script src="js/main.js?v=d3a9bb43"></script>
+</body>
+</html>

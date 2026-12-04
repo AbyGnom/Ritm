@@ -1,0 +1,39 @@
+/* стили страницы empty-habits */
+.s-af9301 {
+  margin: 0 0 14px;
+  color: #4B4B70;
+}
+.s-ac8c4d {
+  background: #FFFFFF;
+  border: 2px solid #1B1B3A;
+  border-radius: 24px;
+  padding: 16px;
+  text-align: center;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 8px;
+}
+.s-7bbdeb {
+  font-size: 20px;
+  font-family: 'Rubik', sans-serif;
+}
+.s-fa7cb7 {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  background: #FFE9A8;
+  border-radius: 18px;
+  padding: 8px 12px;
+}
+.s-773dcf {
+  background: #2F4BFF;
+  color: #FFFFFF;
+  border: 2px solid #1B1B3A;
+  box-shadow: 4px 4px 0 #1B1B3A;
+  border-radius: 999px;
+  padding: 12px;
+  font-weight: 600;
+  font-size: 16px;
+  text-align: center;
+}

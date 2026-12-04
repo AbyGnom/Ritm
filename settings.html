@@ -1,0 +1,272 @@
+<!doctype html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Ритм — настройки профиля</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Rubik:wght@500;700;800&family=Onest:wght@400;500;600&display=fallback" rel="stylesheet">
+<link rel="stylesheet" href="css/base.css?v=e04240aa">
+<link rel="stylesheet" href="css/shared.css?v=979f3d50">
+<link rel="stylesheet" href="css/pages/settings.css?v=67003a71">
+<link rel="stylesheet" href="css/responsive.css?v=759d573f">
+<link rel="preconnect" href="https://cdnjs.cloudflare.com">
+<link rel="preload" as="script" href="https://cdnjs.cloudflare.com/ajax/libs/animejs/3.2.2/anime.min.js">
+<script>document.documentElement.classList.add('fx-pending');setTimeout(function(){document.documentElement.classList.remove('fx-pending')},2500)</script>
+</head>
+<body data-page="settings">
+<div class="view view--desktop">
+<div class="page">
+<div class="wrap">
+
+<header class="topbar">
+<a class="brand" href="index.html">
+<svg width="36" height="36" viewBox="0 0 100 100" aria-hidden="true"><polygon points="30,0 70,0 100,30 100,70 70,100 30,100 0,70 0,30" fill="#2F4BFF"/><path d="M22 54 L36 54 L44 32 L56 70 L64 54 L78 54" fill="none" stroke="#FFC93C" stroke-width="8" stroke-linecap="round" stroke-linejoin="round"/></svg>
+<span class="brand-name">ритм</span>
+</a>
+<nav class="nav" data-nav>
+<a class="nav-link" href="day.html">мой день</a>
+<a class="nav-link" href="schedule.html">расписание</a>
+<a class="nav-link" href="habits.html">привычки</a>
+<a class="nav-link" href="goals.html">цели</a>
+<a class="nav-link" href="stats.html">статистика</a>
+<a class="nav-link nav-link--soon" href="compat.html">совместимость <span class="s-807537">скоро</span></a>
+</nav>
+<div class="row-8"><a class="bell" href="notifications.html" aria-label="Уведомления: 3 новых"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="#1B1B3A" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 17h12l-1.5-2V11a4.5 4.5 0 0 0-9 0v4L6 17zM10 20h4"/></svg><span class="s-a4c4c9">3</span></a><a class="s-95c4dc" href="profile.html" aria-label="Профиль">А</a></div>
+</header>
+
+<div class="s-ceb987">
+<a class="s-bea841" href="profile.html">
+<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#4B4B70" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M15 5l-7 7 7 7"/></svg>назад к профилю</a>
+<h1 class="s-b0f9c4">настройки</h1>
+</div>
+
+<div class="layout">
+
+<!-- sections -->
+<nav class="s-b21d5f" aria-label="Разделы настроек" data-nav>
+<a class="s-6fdb3a" href="settings-profile.html">профиль</a>
+<a class="s-9a1510" href="settings.html">приватность и отображение</a>
+<a class="s-6fdb3a" href="settings-notifications.html">уведомления</a>
+<a class="s-6fdb3a" href="settings.html">данные и аккаунт</a>
+</nav>
+
+<!-- main -->
+<div class="s-d07613">
+
+<div>
+<h2 class="s-bb3857">приватность и отображение</h2>
+<p class="s-68b8b4">ты решаешь, что видят друзья. по умолчанию — только «занят» и «свободен».</p>
+</div>
+
+<!-- schedule visibility -->
+<section class="s-81afb9">
+<h3 class="s-8e7b8e">расписание</h3>
+
+<fieldset class="s-20487c">
+<legend class="s-d6700f">кто видит, когда я свободен</legend>
+<label class="s-7abe4f"><input type="radio" name="who" checked>все мои друзья</label>
+<label class="s-a25a10"><input type="radio" name="who">только выбранные друзья</label>
+<label class="s-a25a10"><input type="radio" name="who">никто, расписание скрыто</label>
+</fieldset>
+
+<fieldset class="s-20487c">
+<legend class="s-d6700f">насколько подробно</legend>
+<label class="s-ad3bec"><input class="s-ac67f7" type="radio" name="detail" checked><span><b>занят или свободен</b><br><span class="note-14">названий дел не видно</span></span></label>
+<label class="s-1d027c"><input class="s-ac67f7" type="radio" name="detail"><span><b>с категорией</b><br><span class="note-14">«работа», «учёба», «отдых» — без подробностей</span></span></label>
+<label class="s-1d027c"><input class="s-ac67f7" type="radio" name="detail"><span><b>только ближайшее свободное окно</b><br><span class="note-14">без полной картины дня</span></span></label>
+</fieldset>
+
+<div class="s-bb5495">
+<div class="s-54a619">
+<div><label class="fw-700" for="s-night">ночью всегда «занят»</label><div class="note-14">с 23:00 до 07:00 друзья видят, что ты недоступен</div></div>
+<input id="s-night" type="checkbox" checked>
+</div>
+<div class="s-54a619">
+<div><label class="fw-700" for="s-hide">скрыть выбранные часы</label><div class="note-14">например, пятница 14:00–16:00</div></div>
+<input id="s-hide" type="checkbox">
+</div>
+<div class="s-54a619">
+<div><label class="fw-700" for="s-inv">режим «невидимка»</label><div class="note-14">на 24 часа скрыть расписание от всех</div></div>
+<input id="s-inv" type="checkbox">
+</div>
+</div>
+</section>
+
+<!-- habits & goals -->
+<section class="s-d8e349">
+<h3 class="s-8e7b8e">привычки и цели</h3>
+<fieldset class="s-20487c">
+<legend class="s-d6700f">новые привычки и цели по умолчанию</legend>
+<label class="s-a25a10"><input type="radio" name="def">видны друзьям</label>
+<label class="s-7abe4f"><input type="radio" name="def" checked>только мне, открою сам</label>
+</fieldset>
+<div class="s-54a619">
+<div><label class="fw-700" for="s-cheer">друзья могут поддерживать</label><div class="note-14">кнопки «поддержать» и «подбодрить» на моих открытых привычках</div></div>
+<input id="s-cheer" type="checkbox" checked>
+</div>
+<div class="s-54a619">
+<div><label class="fw-700" for="s-miss">показывать пропуски</label><div class="note-14">если выключено, друзья видят только выполненные дни</div></div>
+<input id="s-miss" type="checkbox">
+</div>
+</section>
+
+<!-- per friend -->
+<section class="card">
+<h3 class="s-c92786">для каждого друга отдельно</h3>
+<p class="s-c8b357">личные правила важнее общих.</p>
+<div class="s-20487c">
+<div class="s-91798f"><span class="s-190a72">К</span><div class="s-df42ea"><div class="fw-700">Катя</div><div class="note">общая цель и пробежка</div></div><span class="s-5453b3">расписание и привычки</span></div>
+<div class="s-91798f"><span class="s-ceb110">М</span><div class="s-df42ea"><div class="fw-700">Мария</div><div class="note">общая привычка, совместимость</div></div><span class="s-1f5218">расписание и общие</span></div>
+<div class="s-91798f"><span class="s-8fb63f">Д</span><div class="s-df42ea"><div class="fw-700">Дима</div><div class="note">ничего общего пока нет</div></div><span class="s-3b26b3">только «свободен»</span></div>
+</div>
+</section>
+
+<!-- compat -->
+<section class="s-924ad1">
+<div class="row-12"><span class="s-420587">pro</span><h3 class="s-8e7b8e">совместимость</h3></div>
+<div class="s-54a619">
+<div><label class="fw-700" for="s-comp">друзья могут считать совместимость со мной</label><div class="s-1c639f">для расчёта используются только часы «занят» и «свободен»</div></div>
+<input id="s-comp" type="checkbox" checked>
+</div>
+</section>
+
+<!-- display -->
+<section class="s-d8e349">
+<h3 class="s-8e7b8e">отображение</h3>
+
+<div class="s-43a0cb">
+<div class="fw-600">тема</div>
+<div class="s-b29cf5">
+<span class="s-58c574">светлая</span>
+<span class="s-d3d18d">тёмная</span>
+<span class="s-d3d18d">как в системе</span>
+</div>
+</div>
+<div class="s-43a0cb">
+<div class="fw-600">формат времени</div>
+<div class="s-b29cf5"><span class="s-58c574">24 часа</span><span class="s-d3d18d">12 часов</span></div>
+</div>
+<div class="s-43a0cb">
+<div class="fw-600">неделя начинается с</div>
+<div class="s-b29cf5"><span class="s-58c574">понедельника</span><span class="s-d3d18d">воскресенья</span></div>
+</div>
+<div class="s-43a0cb">
+<div class="fw-600">часовой пояс</div>
+<span class="s-24629c">UTC+7 · определён автоматически</span>
+</div>
+<div class="s-54a619">
+<div><label class="fw-700" for="s-chrono">показывать хронотип в профиле</label><div class="note-14">«жаворонок» / «сова»</div></div>
+<input id="s-chrono" type="checkbox" checked>
+</div>
+<div class="s-54a619">
+<div><label class="fw-700" for="s-badges">показывать значки</label><div class="note-14">достижения на странице профиля</div></div>
+<input id="s-badges" type="checkbox" checked>
+</div>
+</section>
+
+<!-- data -->
+<section class="s-e8fe07">
+<div><h3 class="s-70e302">мои данные</h3><div class="s-19d2b2">скачай всё, что ритм знает о тебе, или удали аккаунт</div></div>
+<div class="row-wrap-10">
+<a class="s-d66f2e fx-btn" href="settings.html">скачать данные</a>
+<a class="s-730d53 fx-btn" href="settings.html">удалить аккаунт</a>
+</div>
+</section>
+
+<div class="s-360186">
+<a class="s-b7727e fx-btn" href="profile.html">сохранить</a>
+<a class="s-c1fafb fx-btn" href="profile.html">отмена</a>
+</div>
+</div>
+
+<!-- preview -->
+<aside class="s-c6303c">
+<section class="s-05d0e2">
+<h3 class="s-5a2d04">так увидит друг</h3>
+<p class="s-6b03f4">с текущими настройками · Катя</p>
+<div class="s-0a5b4c"><span>07</span><span>11</span><span>15</span><span>19</span><span>23</span></div>
+<div class="s-e6263a"><div class="s-e01839 fx-slide"></div><div class="s-63d077 fx-slide"></div></div>
+<div class="s-ec6a39">с 23:00 — «занят», это включена ночная скрытность</div>
+<div class="s-60d961">
+<div class="s-f17076"><span class="fw-600">подъём в 07:20</span><span class="s-fdb4d8">видно</span></div>
+<div class="s-f17076"><span class="fw-600">пробежать 5 км</span><span class="s-fdb4d8">видно</span></div>
+<div class="s-f17076"><span class="fw-600">12 книг за год</span><span class="muted">скрыто</span></div>
+</div>
+</section>
+
+<section class="s-58524d">
+<div class="s-133d27"><svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="#1B1B3A" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="5" y="10" width="14" height="10" rx="3" fill="#FFFFFF"/><path d="M8 10V7a4 4 0 0 1 8 0v3"/></svg><h3 class="s-3d05af">ты всегда можешь передумать</h3></div>
+<p class="s-2b9e0d">любую настройку можно изменить в любой момент, и друзья сразу увидят новый вариант.</p>
+</section>
+</aside>
+</div>
+
+</div>
+</div>
+</div>
+<div class="view view--mobile">
+<div class="s-006035">
+
+<header class="s-5b4d21">
+<a class="icon-btn" href="profile.html" aria-label="Назад к профилю">
+<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="#1B1B3A" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M15 5l-7 7 7 7"/></svg></a>
+<h1 class="s-32d3aa">приватность</h1>
+<span class="s-06e036"></span>
+</header>
+
+<main class="s-f3fb2f">
+
+<div class="s-562a64">
+<span class="s-2b5fee">видимость</span>
+<span class="s-0983f4">отображение</span>
+<span class="s-0983f4">данные</span>
+</div>
+
+<fieldset class="s-d64083">
+<legend class="s-1551c8">кто видит, когда я свободен</legend>
+<label class="s-2a4776"><input type="radio" name="who" checked>все друзья</label>
+<label class="s-5b5abf"><input type="radio" name="who">выбранные</label>
+<label class="s-5b5abf"><input type="radio" name="who">никто</label>
+</fieldset>
+
+<fieldset class="s-d64083">
+<legend class="s-1551c8">насколько подробно</legend>
+<label class="s-2a4776"><input type="radio" name="detail" checked>занят или свободен</label>
+<label class="s-5b5abf"><input type="radio" name="detail">с категорией</label>
+</fieldset>
+
+<div class="s-0ae648">
+<div class="s-6f3a66"><label class="s-966e73" for="m-night">ночью всегда «занят» (23–07)</label><input id="m-night" type="checkbox" checked></div>
+<div class="s-6f3a66"><label class="s-966e73" for="m-inv">невидимка на 24 часа</label><input id="m-inv" type="checkbox"></div>
+<div class="s-6f3a66"><label class="s-966e73" for="m-cheer">друзья могут поддерживать</label><input id="m-cheer" type="checkbox" checked></div>
+
+</div>
+
+<a class="s-a10b47" href="settings.html">
+<span>для каждого друга отдельно</span>
+<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#1B1B3A" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 5l7 7-7 7"/></svg>
+</a>
+
+
+
+</main>
+
+<div class="s-f4bb55">
+<a class="s-626cf3 fx-btn" href="profile.html">сохранить</a>
+</div>
+
+</div>
+</div>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/animejs/3.2.2/anime.min.js"></script>
+<script src="js/data/mock.js?v=527d90d2"></script>
+<script src="js/pages.js"></script>
+<script src="js/core/fx.js?v=6f94340a"></script>
+<script src="js/core/nav.js?v=cdb55f76"></script>
+<script src="js/core/pjax.js?v=f49a0187"></script>
+<script src="js/core/transitions.js?v=b37394f2"></script>
+<script src="js/core/menu.js?v=582e757b"></script>
+<script src="js/main.js?v=d3a9bb43"></script>
+</body>
+</html>

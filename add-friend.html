@@ -1,0 +1,211 @@
+<!doctype html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Ритм — добавить друга</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Rubik:wght@500;700;800&family=Onest:wght@400;500;600&display=fallback" rel="stylesheet">
+<link rel="stylesheet" href="css/base.css?v=e04240aa">
+<link rel="stylesheet" href="css/shared.css?v=979f3d50">
+<link rel="stylesheet" href="css/pages/add-friend.css?v=d32eea55">
+<link rel="stylesheet" href="css/responsive.css?v=759d573f">
+<link rel="preconnect" href="https://cdnjs.cloudflare.com">
+<link rel="preload" as="script" href="https://cdnjs.cloudflare.com/ajax/libs/animejs/3.2.2/anime.min.js">
+<script>document.documentElement.classList.add('fx-pending');setTimeout(function(){document.documentElement.classList.remove('fx-pending')},2500)</script>
+</head>
+<body data-page="add-friend">
+<div class="view view--desktop">
+<div class="page">
+<div class="wrap">
+
+<header class="topbar">
+<a class="brand" href="index.html">
+<svg width="36" height="36" viewBox="0 0 100 100" aria-hidden="true"><polygon points="30,0 70,0 100,30 100,70 70,100 30,100 0,70 0,30" fill="#2F4BFF"/><path d="M22 54 L36 54 L44 32 L56 70 L64 54 L78 54" fill="none" stroke="#FFC93C" stroke-width="8" stroke-linecap="round" stroke-linejoin="round"/></svg>
+<span class="brand-name">ритм</span>
+</a>
+<nav class="nav" data-nav>
+<a class="nav-link" href="day.html">мой день</a>
+<a class="nav-link" href="schedule.html">расписание</a>
+<a class="nav-link" href="habits.html">привычки</a>
+<a class="nav-link" href="goals.html">цели</a>
+<a class="nav-link" href="stats.html">статистика</a>
+<a class="nav-link nav-link--soon" href="compat.html">совместимость <span class="s-807537">скоро</span></a>
+</nav>
+<div class="row-8"><a class="bell" href="notifications.html" aria-label="Уведомления: 3 новых"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="#1B1B3A" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 17h12l-1.5-2V11a4.5 4.5 0 0 0-9 0v4L6 17zM10 20h4"/></svg><span class="s-a4c4c9">3</span></a><a class="avatar" href="profile.html" aria-label="Профиль">А</a></div>
+</header>
+
+<div class="s-ceb987">
+<a class="s-bea841" href="profile.html">
+<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#4B4B70" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M15 5l-7 7 7 7"/></svg>назад к профилю</a>
+<h1 class="s-b0f9c4">друзья</h1>
+<p class="lead">добавь людей, с которыми хочешь сверять расписание</p>
+</div>
+
+<div class="layout">
+
+<!-- left: find -->
+<div class="s-ad6ef2">
+
+<section class="card">
+<h2 class="s-d13b55">найти по нику</h2>
+<label class="s-dba14c" for="f-search">ник или почта</label>
+<div class="row-wrap-10">
+<input class="s-eee33d" id="f-search" type="text" value="@maria">
+<a class="s-23a2ef fx-btn" href="add-friend.html">найти</a>
+</div>
+
+<div class="s-1706f2">
+<span class="s-625ee8">М</span>
+<div class="s-282223"><div class="s-e676eb">Мария</div><div class="note-14">@maria · сова · UTC+7</div></div>
+<a class="s-1e9106" href="add-friend.html">добавить</a>
+</div>
+<p class="s-1394d1">человек увидит твою заявку и сам решит, принимать ли её. расписание не откроется, пока он не согласится.</p>
+</section>
+
+<section class="card card--hint">
+<h2 class="s-1c7206">позвать по ссылке</h2>
+<p class="s-791bff">отправь ссылку в чат — человек сможет присоединиться сразу.</p>
+<div class="s-65e238">
+<div class="s-429cd7" aria-label="QR-код приглашения (пример)" role="img">
+<svg width="108" height="108" viewBox="0 0 9 9" aria-hidden="true"><rect width="9" height="9" fill="#FFFFFF"/><g fill="#1B1B3A"><rect x="0" y="0" width="3" height="3"/><rect x="6" y="0" width="3" height="3"/><rect x="0" y="6" width="3" height="3"/><rect x="4" y="0" width="1" height="1"/><rect x="4" y="2" width="1" height="2"/><rect x="5" y="4" width="2" height="1"/><rect x="3" y="4" width="1" height="2"/><rect x="7" y="5" width="2" height="1"/><rect x="5" y="6" width="1" height="3"/><rect x="7" y="7" width="2" height="2"/><rect x="0" y="4" width="2" height="1"/></g><g fill="#FFFFFF"><rect x="1" y="1" width="1" height="1"/><rect x="7" y="1" width="1" height="1"/><rect x="1" y="7" width="1" height="1"/></g></svg>
+</div>
+<div class="s-be5af3">
+<label class="fw-600" for="f-link">твоя ссылка</label>
+<input class="s-ff2d7e" id="f-link" type="text" value="ritm.app/join/alex" readonly>
+<div class="s-9a317d">
+<a class="s-1e9106" href="add-friend.html">скопировать</a>
+<a class="s-4bc7c0 fx-btn" href="add-friend.html">поделиться</a>
+</div>
+</div>
+</div>
+</section>
+
+<section class="card">
+<h2 class="s-f5e7f0">отправленные заявки</h2>
+<div class="s-1fb92f">
+<span class="s-7d3602">С</span>
+<div class="s-282223"><div class="fw-600">Сергей</div><div class="note">отправлено вчера · ждём ответа</div></div>
+<a class="s-6c27eb fx-btn" href="add-friend.html">отозвать</a>
+</div>
+</section>
+</div>
+
+<!-- right: requests -->
+<div class="s-ad6ef2">
+
+<section class="card">
+<div class="s-57c888">
+<h2 class="s-99541b">заявки тебе</h2>
+<span class="s-5ca93b">2</span>
+</div>
+
+<!-- active request -->
+<div class="s-1da5bd">
+<div class="s-e1c5a6">
+<span class="s-6f70f8">А</span>
+<div class="s-282223"><div class="s-547374">Анна</div><div class="s-1c639f">@anna · хочет добавить тебя</div></div>
+</div>
+
+<fieldset class="s-60d961">
+<legend class="s-bdc622">что показать Анне?</legend>
+<label class="s-6e607f"><input class="s-ac67f7" type="radio" name="share" checked><span><b>только «занят» и «свободен»</b><br><span class="note-14">как в твоих настройках</span></span></label>
+<label class="s-15cc9a"><input class="s-ac67f7" type="radio" name="share"><span><b>расписание и открытые привычки</b><br><span class="note-14">то, что видят друзья по умолчанию</span></span></label>
+<label class="s-15cc9a"><input class="s-ac67f7" type="radio" name="share"><span><b>пока ничего</b><br><span class="note-14">добавить в друзья, но расписание не открывать</span></span></label>
+</fieldset>
+
+<div class="s-ad5c3e">
+<a class="s-4d3e17" href="add-friend.html">принять</a>
+<a class="s-e2b9d5 fx-btn" href="add-friend.html">отклонить</a>
+<a class="s-2a8a8d" href="add-friend.html">заблокировать</a>
+</div>
+<p class="s-55c6d1">позже можно изменить в настройках для каждого друга отдельно.</p>
+</div>
+
+<!-- second request collapsed -->
+<div class="s-0c95bc">
+<span class="s-e60490">О</span>
+<div class="s-282223"><div class="fw-600">Олег</div><div class="note">@oleg · общих друзей: 1 (Катя)</div></div>
+<a class="s-fb4aea fx-btn" href="add-friend.html">открыть</a>
+</div>
+</section>
+
+<section class="card">
+<h2 class="s-f5e7f0">твои друзья · 3</h2>
+<p class="s-6b03f4">нажми на человека, чтобы изменить, что он видит</p>
+<div class="s-20487c">
+<div class="s-157a84"><span class="s-190a72">К</span><span class="s-c8cc0b">Катя</span><span class="note">расписание и привычки</span></div>
+<div class="s-157a84"><span class="s-ceb110">М</span><span class="s-c8cc0b">Мария</span><span class="note">расписание и общие</span></div>
+<div class="s-157a84"><span class="s-8fb63f">Д</span><span class="s-c8cc0b">Дима</span><span class="note">только «свободен»</span></div>
+</div>
+<p class="s-e33643">данные на экране — пример.</p>
+</section>
+</div>
+
+</div>
+</div>
+</div>
+</div>
+<div class="view view--mobile">
+<div class="s-006035">
+
+<header class="s-5b4d21">
+<a class="icon-btn" href="profile.html" aria-label="Назад к профилю">
+<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="#1B1B3A" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M15 5l-7 7 7 7"/></svg></a>
+<h1 class="s-32d3aa">друзья</h1>
+<span class="s-06e036"></span>
+</header>
+
+<main class="s-f3fb2f">
+
+<div class="s-8ac551">
+<input class="s-a62b42" type="text" value="@maria" aria-label="Ник или почта">
+<a class="s-0fffba fx-btn" href="add-friend.html">найти</a>
+</div>
+
+<div class="s-eaf6f6">
+<span class="s-1d1678">М</span>
+<div class="grow"><div class="fw-700">Мария</div><div class="s-b14a5c">@maria · сова</div></div>
+<a class="s-6ec185" href="add-friend.html">добавить</a>
+</div>
+
+<div class="s-5d6fe6">
+<div class="s-27bf49" aria-label="QR-код приглашения (пример)" role="img">
+<svg width="56" height="56" viewBox="0 0 9 9" aria-hidden="true"><rect width="9" height="9" fill="#FFFFFF"/><g fill="#1B1B3A"><rect x="0" y="0" width="3" height="3"/><rect x="6" y="0" width="3" height="3"/><rect x="0" y="6" width="3" height="3"/><rect x="4" y="0" width="1" height="1"/><rect x="4" y="2" width="1" height="2"/><rect x="5" y="4" width="2" height="1"/><rect x="3" y="4" width="1" height="2"/><rect x="7" y="5" width="2" height="1"/><rect x="5" y="6" width="1" height="3"/><rect x="7" y="7" width="2" height="2"/></g></svg>
+</div>
+<div class="grow"><div class="s-2d19e4">позвать по ссылке</div><div class="s-645e82">ritm.app/join/alex</div>
+<div class="s-71d2c1"><a class="s-ea4d58" href="add-friend.html">скопировать</a><a class="s-b9ef76 fx-btn" href="add-friend.html">поделиться</a></div></div>
+</div>
+
+<div class="s-5ff14a">
+<div class="s-133d27">
+<span class="s-3cd8c0">А</span>
+<div class="grow"><div class="fw-700">Анна хочет добавить тебя</div><div class="s-cea31e">@anna · заявка 1 из 2</div></div>
+</div>
+<fieldset class="s-13bca4">
+<legend class="s-b3f219">что показать Анне?</legend>
+<label class="s-381cd4"><input type="radio" name="share" checked>только «занят» и «свободен»</label>
+<label class="s-a14422"><input type="radio" name="share">расписание и привычки</label>
+<label class="s-a14422"><input type="radio" name="share">пока ничего</label>
+</fieldset>
+<div class="s-f6c1ae">
+<a class="s-f6c279" href="add-friend.html">принять</a>
+<a class="s-338fc0 fx-btn" href="add-friend.html">отклонить</a>
+</div>
+</div>
+
+</main>
+</div>
+</div>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/animejs/3.2.2/anime.min.js"></script>
+<script src="js/data/mock.js?v=527d90d2"></script>
+<script src="js/pages.js"></script>
+<script src="js/core/fx.js?v=6f94340a"></script>
+<script src="js/core/nav.js?v=cdb55f76"></script>
+<script src="js/core/pjax.js?v=f49a0187"></script>
+<script src="js/core/transitions.js?v=b37394f2"></script>
+<script src="js/core/menu.js?v=582e757b"></script>
+<script src="js/main.js?v=d3a9bb43"></script>
+</body>
+</html>

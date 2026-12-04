@@ -1,0 +1,54 @@
+/* стили страницы settings-notifications */
+.s-c59e7f {
+  min-height: 100%;
+  background: #FBF3E4;
+  color: #1B1B3A;
+  font-family: 'Onest', sans-serif;
+  font-size: 16px;
+  line-height: 1.45;
+  height: 1448px;
+}
+.s-9926c0 {
+  display: flex;
+  flex-direction: column;
+  gap: 20px;
+}
+.s-efcba4 {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px 20px;
+}
+.s-c3d3a3 {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 14px;
+  font-size: 14px;
+  font-weight: 600;
+}
+.s-9ce255 {
+  width: 20px;
+  height: 20px;
+}
+.s-d9b8bf {
+  width: 22px;
+  height: 22px;
+  accent-color: #2F4BFF;
+  margin: 0;
+  flex: none;
+}
+.s-027dce {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  background: #FFFFFF;
+  border: 2px solid #1B1B3A;
+  border-radius: 16px;
+  padding: 8px 14px;
+}
+.s-e31561 {
+  font-weight: 700;
+  font-size: 15px;
+}

@@ -1,0 +1,22 @@
+/* стили страницы recovery */
+.s-562754 {
+  min-height: 100%;
+  background: #FBF3E4;
+  color: #1B1B3A;
+  font-family: 'Onest', sans-serif;
+  font-size: 16px;
+  line-height: 1.45;
+  height: 757px;
+}
+.s-c6a12b {
+  width: 100%;
+  box-sizing: border-box;
+  min-height: 50px;
+  border: 2px solid #1B1B3A;
+  border-radius: 16px;
+  padding: 0 14px;
+  font-size: 17px;
+  font-weight: 600;
+  color: #1B1B3A;
+  background: #FBF3E4;
+}

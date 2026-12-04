@@ -1,0 +1,66 @@
+/* стили страницы empty-day */
+.s-0a3059 {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 8px;
+  margin-top: 10px;
+}
+.s-7ac0d2 {
+  font-size: 14px;
+  color: #4B4B70;
+  font-weight: 600;
+  width: 100%;
+}
+.s-1b3050 {
+  font-family: 'Rubik', sans-serif;
+  font-weight: 800;
+  letter-spacing: -0.02em;
+  margin: 0;
+  font-size: 34px;
+  line-height: 1.05;
+}
+.s-386450 {
+  background: #FFFFFF;
+  border: 2px solid #1B1B3A;
+  border-radius: 28px;
+  padding: 20px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  text-align: center;
+  gap: 10px;
+}
+.s-0bc5ad {
+  background: #2F4BFF;
+  color: #FFFFFF;
+  border: 2px solid #1B1B3A;
+  box-shadow: 4px 4px 0 #1B1B3A;
+  border-radius: 999px;
+  padding: 12px 28px;
+  font-weight: 600;
+  font-size: 16px;
+  text-align: center;
+}
+.s-6e50ab {
+  background: #FFFFFF;
+  border: 2px solid #1B1B3A;
+  border-radius: 999px;
+  padding: 8px 20px;
+  font-weight: 600;
+  font-size: 14px;
+  text-align: center;
+}
+.s-514166 {
+  width: 100%;
+  font-size: 13px;
+  font-weight: 600;
+  color: #4B4B70;
+}
+.s-5e12e3 {
+  background: #FFC93C;
+  border: 2px solid #1B1B3A;
+  border-radius: 20px;
+  padding: 10px 14px;
+  font-size: 13px;
+}

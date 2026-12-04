@@ -1,0 +1,138 @@
+/* стили страницы onboarding */
+.s-6208e9 {
+  min-height: 100%;
+  background: #FBF3E4;
+  color: #1B1B3A;
+  font-family: 'Onest', sans-serif;
+  font-size: 16px;
+  line-height: 1.45;
+  height: 899px;
+}
+.s-66a771 {
+  color: #4B4B70;
+  font-weight: 600;
+}
+.s-f5f2d6 {
+  flex: 1 1 340px;
+  min-width: 0;
+  background: #2F4BFF;
+  color: #FFFFFF;
+  border: 2px solid #1B1B3A;
+  box-shadow: 8px 8px 0 #1B1B3A;
+  border-radius: 40px;
+  padding: clamp(28px, 4vw, 48px);
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  gap: 32px;
+}
+.s-8e6f63 {
+  font-family: 'Rubik', sans-serif;
+  font-weight: 800;
+  letter-spacing: -0.02em;
+  margin: 0;
+  font-size: clamp(34px, 4.4vw, 54px);
+  line-height: 1.02;
+  margin-top: 20px;
+}
+.s-0bae3e {
+  margin: 16px 0 0;
+  font-size: 18px;
+}
+.s-656130 {
+  background: #FFFFFF;
+  color: #1B1B3A;
+  border: 2px solid #1B1B3A;
+  border-radius: 28px;
+  padding: 18px 22px;
+}
+.s-b190d1 {
+  flex: 1 1 520px;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+}
+.s-a4fb56 {
+  width: 30px;
+  height: 30px;
+  border-radius: 50%;
+  background: #FFC93C;
+  border: 2px solid #1B1B3A;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-weight: 800;
+  flex: none;
+}
+.s-b2fd70 {
+  font-family: 'Rubik', sans-serif;
+  font-weight: 800;
+  letter-spacing: -0.02em;
+  margin: 0;
+  font-size: 24px;
+}
+.s-6270a6 {
+  display: block;
+  font-weight: 600;
+  margin-bottom: 4px;
+}
+.s-ecb4b5 {
+  display: grid;
+  grid-template-columns: repeat(2, 1fr);
+  gap: 10px;
+}
+.s-ebf196 {
+  padding: 12px 16px;
+}
+.s-4beb2a {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+}
+.s-baca13 {
+  text-align: center;
+  background: #2F4BFF;
+  color: #FFFFFF;
+  border: 2px solid #1B1B3A;
+  box-shadow: 4px 4px 0 #1B1B3A;
+  border-radius: 999px;
+  padding: 15px;
+  font-weight: 700;
+  font-size: 18px;
+  padding: 15px 40px;
+}
+.s-7e631f {
+  color: #4B4B70;
+  font-weight: 600;
+  font-size: 14px;
+}
+.s-538419 {
+  font-family: 'Rubik', sans-serif;
+  font-weight: 800;
+  letter-spacing: -0.02em;
+  margin: 0;
+  font-size: 20px;
+}
+.s-3c3d07 {
+  width: 100%;
+  box-sizing: border-box;
+  min-height: 48px;
+  border: 2px solid #1B1B3A;
+  border-radius: 16px;
+  padding: 0 16px;
+  font-size: 17px;
+  font-weight: 600;
+  color: #1B1B3A;
+  background: #FBF3E4;
+}
+.s-ebb743 {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 8px;
+}
+.s-0273fa {
+  padding: 9px 12px;
+  font-size: 14px;
+}

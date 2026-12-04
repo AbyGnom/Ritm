@@ -1,0 +1,127 @@
+/* стили страницы propose-meeting */
+.s-b2e9a6 {
+  border: 0;
+  padding: 0;
+  margin: 0;
+}
+.s-f7c46a {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  background: #FBF3E4;
+  border: 2px solid #1B1B3A;
+  border-radius: 999px;
+  padding: 6px 16px 6px 8px;
+  font-weight: 600;
+}
+.s-661516 {
+  width: 30px;
+  height: 30px;
+  border-radius: 50%;
+  background: #3FBF8A;
+  border: 2px solid #1B1B3A;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-weight: 700;
+  flex: none;
+}
+.s-358f2e {
+  width: 30px;
+  height: 30px;
+  border-radius: 50%;
+  background: #FF9EB5;
+  border: 2px solid #1B1B3A;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-weight: 700;
+  flex: none;
+}
+.s-af02e7 {
+  width: 30px;
+  height: 30px;
+  border-radius: 50%;
+  background: #FFC93C;
+  border: 2px solid #1B1B3A;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-weight: 700;
+  flex: none;
+}
+.s-185031 {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  background: #FBF3E4;
+  border: 2px solid #1B1B3A;
+  border-radius: 18px;
+  padding: 12px 16px;
+}
+.s-6b05d1 {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  background: #FBF3E4;
+  border-radius: 18px;
+  padding: 12px 16px;
+}
+.s-bf5dc5 {
+  background: #FFFFFF;
+  border: 2px solid #1B1B3A;
+  border-radius: 22px;
+  padding: 16px 18px;
+  margin-top: 10px;
+}
+.s-4197a4 {
+  font-family: 'Rubik', sans-serif;
+  font-weight: 700;
+  font-size: 22px;
+  margin-top: 8px;
+}
+.s-18faad {
+  font-size: 14px;
+  margin-top: 8px;
+}
+.s-4b2b60 {
+  margin: 0 0 8px;
+}
+.s-47c25e {
+  margin: 0;
+  font-size: 14px;
+  color: #4B4B70;
+}
+.s-586a4f {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  background: #FFFFFF;
+  border: 2px solid #1B1B3A;
+  border-radius: 999px;
+  padding: 4px 12px 4px 6px;
+  font-weight: 600;
+  font-size: 14px;
+}
+.s-84bf42 {
+  width: 18px;
+  height: 18px;
+}
+.s-c0dece {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  background: #FFFFFF;
+  border: 2px solid #1B1B3A;
+  border-radius: 16px;
+  padding: 8px 12px;
+}
+.s-298fac {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  background: #FFFFFF;
+  border: 2px solid #EFE7D6;
+  border-radius: 16px;
+  padding: 8px 12px;
+}

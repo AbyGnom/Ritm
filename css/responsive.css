@@ -1,0 +1,8 @@
+/* Две раскладки из макета: десктоп (fluid) и телефон (390px).
+   Переключаются по ширине окна. */
+.view--mobile { display: none; }
+@media (max-width: 820px) {
+  .view--desktop { display: none; }
+  .view--mobile { display: block; }
+  body { background: var(--cream); }
+}

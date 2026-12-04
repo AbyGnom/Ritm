@@ -1,0 +1,316 @@
+<!doctype html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Ритм — расписание</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Rubik:wght@500;700;800&family=Onest:wght@400;500;600&display=fallback" rel="stylesheet">
+<link rel="stylesheet" href="css/base.css?v=e04240aa">
+<link rel="stylesheet" href="css/shared.css?v=979f3d50">
+<link rel="stylesheet" href="css/pages/schedule.css?v=18689d46">
+<link rel="stylesheet" href="css/responsive.css?v=759d573f">
+<link rel="preconnect" href="https://cdnjs.cloudflare.com">
+<link rel="preload" as="script" href="https://cdnjs.cloudflare.com/ajax/libs/animejs/3.2.2/anime.min.js">
+<script>document.documentElement.classList.add('fx-pending');setTimeout(function(){document.documentElement.classList.remove('fx-pending')},2500)</script>
+</head>
+<body data-page="schedule">
+<div class="view view--desktop">
+<div class="page">
+<div class="wrap">
+
+<header class="topbar">
+<a class="brand" href="index.html">
+<svg width="36" height="36" viewBox="0 0 100 100" aria-hidden="true"><polygon points="30,0 70,0 100,30 100,70 70,100 30,100 0,70 0,30" fill="#2F4BFF"/><path d="M22 54 L36 54 L44 32 L56 70 L64 54 L78 54" fill="none" stroke="#FFC93C" stroke-width="8" stroke-linecap="round" stroke-linejoin="round"/></svg>
+<span class="brand-name">ритм</span>
+</a>
+<nav class="nav" data-nav><span class="nav-pill" aria-hidden="true"></span>
+<a class="nav-link" href="day.html">мой день</a>
+<a class="nav-link is-active" href="schedule.html">расписание</a>
+<a class="nav-link" href="habits.html">привычки</a>
+<a class="nav-link" href="goals.html">цели</a>
+<a class="nav-link" href="stats.html">статистика</a>
+<a class="nav-link nav-link--soon" href="compat.html">совместимость <span class="tag-soon">скоро</span></a>
+</nav>
+<div class="row-8"><a class="bell" href="notifications.html" aria-label="Уведомления: 3 новых"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="#1B1B3A" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 17h12l-1.5-2V11a4.5 4.5 0 0 0-9 0v4L6 17zM10 20h4"/></svg><span class="s-a4c4c9">3</span></a><a class="avatar" href="profile.html" aria-label="Профиль">А</a></div>
+</header>
+
+<div class="s-fccabd">
+<div>
+<h1 class="h1">расписание</h1>
+<p class="lead">кто из друзей свободен и когда можно встретиться</p>
+</div>
+<div class="s-ee2a62">
+<span class="s-e86726">день</span>
+<span class="s-4a1331">неделя</span>
+</div>
+</div>
+
+<!-- day tabs -->
+<div class="s-41b78f">
+<span class="s-d209ce"><span class="s-c4db51">пн</span><b class="s-502853">23</b></span>
+<span class="s-d209ce"><span class="s-c4db51">вт</span><b class="s-502853">24</b></span>
+<span class="s-d209ce"><span class="s-c4db51">ср</span><b class="s-502853">25</b></span>
+<span class="s-d209ce"><span class="s-c4db51">чт</span><b class="s-502853">26</b></span>
+<span class="s-b3ea26"><span class="s-81abe0">пт · сегодня</span><b class="s-502853">27</b></span>
+<span class="s-d209ce"><span class="s-c4db51">сб</span><b class="s-502853">28</b></span>
+<span class="s-d209ce"><span class="s-c4db51">вс</span><b class="s-502853">29</b></span>
+</div>
+
+<div class="layout">
+
+<!-- friends -->
+<aside class="s-1492d3">
+
+<section class="s-b43f2b">
+<div class="s-7a3941">
+<h2 class="s-8e7b8e">друзья</h2>
+<a class="s-d14aa2" href="add-friend.html" aria-label="Добавить друга"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="#FFFFFF" stroke-width="3" stroke-linecap="round" aria-hidden="true"><path d="M12 4v16M4 12h16"/></svg></a>
+</div>
+
+<div class="s-7378a5">
+<div class="s-44fb79">
+<input id="f-me" type="checkbox" checked aria-label="Показать меня">
+<div class="s-3d865b">А</div>
+<div class="s-13db75"><div class="fw-600">я</div><div class="note">работа до 13:00</div></div>
+</div>
+<div class="s-c6fbae">
+<input id="f-k" type="checkbox" checked aria-label="Показать Катю">
+<div class="s-84d3e1">К</div>
+<div class="grow"><div class="fw-600">Катя</div><div class="s-5b0b6a">свободна сейчас · до 12:00</div></div>
+<span class="s-6aa53c" aria-hidden="true"></span>
+</div>
+<div class="s-c6fbae">
+<input id="f-m" type="checkbox" checked aria-label="Показать Марию">
+<div class="s-c9af3d">М</div>
+<div class="grow"><div class="fw-600">Мария</div><div class="note">освободится в 12:00</div></div>
+<span class="s-1a2cd7" aria-hidden="true"></span>
+</div>
+<div class="s-c6fbae">
+<input id="f-d" type="checkbox" checked aria-label="Показать Диму">
+<div class="s-c69cdf">Д</div>
+<div class="grow"><div class="fw-600">Дима</div><div class="note">освободится в 13:00</div></div>
+<span class="s-1a2cd7" aria-hidden="true"></span>
+</div>
+<div class="s-3a2aba">
+<input id="f-s" type="checkbox" disabled aria-label="Сергей, приглашение отправлено">
+<div class="s-9b4e96">С</div>
+<div class="s-13db75"><div class="fw-600">Сергей</div><div class="note">приглашение отправлено</div></div>
+</div>
+</div>
+</section>
+
+<section class="s-58524d">
+<div class="s-133d27">
+<svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="#1B1B3A" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="5" y="10" width="14" height="10" rx="3" fill="#FFFFFF"/><path d="M8 10V7a4 4 0 0 1 8 0v3"/></svg>
+<h2 class="s-3d05af">друзья видят только «занят» и «свободен»</h2>
+</div>
+<p class="s-4dfd29">названия дел остаются у тебя. часы, когда ты не хочешь быть на виду, можно скрыть.</p>
+<a class="s-858466" href="settings.html">настроить видимость</a>
+</section>
+</aside>
+
+<!-- matrix + windows -->
+<div class="col-main">
+
+<section class="card">
+<div class="s-1cd3ac">
+<h2 class="s-99541b">кто когда свободен</h2>
+<span class="s-26b70a">пятница, 27 ноября</span>
+</div>
+
+<div class="s-ed5b25">
+<div class="s-6e152c"></div>
+<div class="s-bc1530"><span>07</span><span>11</span><span>15</span><span>19</span><span>23</span></div>
+</div>
+
+<div class="s-13e98d">
+<div class="s-0a3196">
+<div class="s-5eb2af"><span class="s-1e7e28"></span>я</div>
+<div class="s-1bee40"><span class="s-ba93ab"></span>Катя</div>
+<div class="s-1bee40"><span class="s-231883"></span>Мария</div>
+<div class="s-1bee40"><span class="s-ab0f69"></span>Дима</div>
+</div>
+
+<div class="s-22999a">
+<!-- grid lines -->
+<div class="s-76661e fx-slide"></div>
+<div class="s-8f71a0 fx-slide"></div>
+<div class="s-075fa8 fx-slide"></div>
+
+<div class="s-d219c0">
+<div class="s-e01839 fx-slide"></div>
+<div class="s-101623 fx-slide"></div>
+</div>
+<div class="s-d219c0">
+<div class="s-27741e fx-slide"></div>
+<div class="s-18092c fx-slide"></div>
+</div>
+<div class="s-d219c0">
+<div class="s-bbb67d fx-slide"></div>
+<div class="s-161976 fx-slide"></div>
+</div>
+<div class="s-d219c0">
+<div class="s-fc3983 fx-slide"></div>
+<div class="s-50bfba fx-slide"></div>
+</div>
+
+<!-- common window -->
+<div class="s-b853a4"></div>
+<!-- now -->
+<div class="s-f0298e"></div>
+<div class="s-e71db3">11:20</div>
+</div>
+</div>
+
+<div class="s-e1b2a9">
+<span class="row-8"><span class="s-fda74c"></span>цветом отмечено, когда человек свободен</span>
+<span class="row-8"><span class="s-c5096c"></span>занят</span>
+<span class="row-8"><span class="s-fbf9e1"></span>свободны все</span>
+</div>
+<p class="s-f8e57c">данные на экране — пример.</p>
+</section>
+
+<section class="card">
+<h2 class="s-fadc23">лучшие окна для встречи</h2>
+<p class="s-86d8a2">когда вы свободны. насколько вы совпадаете в целом — в <a class="s-7b73c1" href="compat.html">совместимости</a>.</p>
+<div class="s-bb5495">
+
+<div class="s-73d77a">
+<div class="s-080efb"><div class="s-1853e3">сегодня · 19:30–21:00</div><div class="s-1c639f">1,5 часа · все четверо</div></div>
+<div class="s-36eb8d"><span class="s-574bc1">А</span><span class="s-1a4a4c">К</span><span class="s-27225c">М</span><span class="s-b5c36e">Д</span></div>
+<a class="s-1e9106" href="propose-meeting.html">предложить встречу</a>
+</div>
+
+<div class="s-8ecfe9">
+<div class="s-080efb"><div class="s-1853e3">сб · 12:00–16:00</div><div class="s-1c639f">4 часа · я, Мария, Катя</div></div>
+<div class="s-36eb8d"><span class="s-574bc1">А</span><span class="s-1a4a4c">К</span><span class="s-27225c">М</span></div>
+<a class="s-1e9106" href="propose-meeting.html">предложить встречу</a>
+</div>
+
+<div class="s-512625">
+<div class="s-080efb"><div class="s-1853e3">вс · 15:00–18:00</div><div class="s-1c639f">3 часа · я, Дима</div></div>
+<div class="s-36eb8d"><span class="s-574bc1">А</span><span class="s-b5c36e">Д</span></div>
+<a class="s-1e9106" href="propose-meeting.html">предложить встречу</a>
+</div>
+
+</div>
+</section>
+
+</div>
+</div>
+
+</div>
+</div>
+</div>
+<div class="view view--mobile">
+<div class="s-006035">
+
+<header class="s-5b4d21">
+<h1 class="s-bb3857">расписание</h1>
+<a class="icon-btn" href="add-friend.html" aria-label="Добавить друга">
+<svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="#1B1B3A" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="10" cy="8" r="4"></circle><path d="M3 20c0-4 3-6 7-6M18 10v6M15 13h6"></path></svg></a>
+</header>
+
+<main class="s-f3fb2f">
+
+<!-- days -->
+<div class="s-b29cf5">
+<span class="s-bddc6c"><span class="s-6e644a">пн</span><b class="s-c56c78">23</b></span>
+<span class="s-bddc6c"><span class="s-6e644a">вт</span><b class="s-c56c78">24</b></span>
+<span class="s-bddc6c"><span class="s-6e644a">ср</span><b class="s-c56c78">25</b></span>
+<span class="s-bddc6c"><span class="s-6e644a">чт</span><b class="s-c56c78">26</b></span>
+<span class="s-79dbbd"><span class="s-e3e28e">пт</span><b class="s-c56c78">27</b></span>
+<span class="s-bddc6c"><span class="s-6e644a">сб</span><b class="s-c56c78">28</b></span>
+<span class="s-bddc6c"><span class="s-6e644a">вс</span><b class="s-c56c78">29</b></span>
+</div>
+
+<!-- who is free now -->
+<div class="s-6a6c83">
+<span class="s-170845">К</span>
+<div class="grow"><div class="fw-700">сейчас свободна Катя</div><div class="s-645e82">до 12:00 · Мария и Дима скоро освободятся</div></div>
+</div>
+
+<!-- matrix -->
+<section class="s-bb03ce">
+
+<div class="s-eaffc9">
+<span class="s-a7772c"><span class="s-60d114"></span>я</span>
+<span class="s-251b28"><span class="s-d870be"></span>Катя</span>
+<span class="s-251b28"><span class="s-0787a5"></span>Мария</span>
+<span class="s-251b28"><span class="s-385b5d"></span>Дима</span>
+</div>
+
+<div class="s-8ac551">
+<div class="s-d07185"></div>
+<div class="s-fbb34a"><span>07</span><span>11</span><span>15</span><span>19</span><span>23</span></div>
+</div>
+
+<div class="s-8ac551">
+<div class="s-c715ff">
+<div class="s-f99aed">я</div>
+<div class="s-cfe735">Катя</div>
+<div class="s-cfe735">Мария</div>
+<div class="s-cfe735">Дима</div>
+</div>
+<div class="s-46abee">
+<div class="s-8f71a0 fx-slide"></div>
+<div class="s-881bac">
+<div class="s-e01839 fx-slide"></div>
+<div class="s-101623 fx-slide"></div>
+</div>
+<div class="s-881bac">
+<div class="s-27741e fx-slide"></div>
+<div class="s-18092c fx-slide"></div>
+</div>
+<div class="s-881bac">
+<div class="s-bbb67d fx-slide"></div>
+<div class="s-161976 fx-slide"></div>
+</div>
+<div class="s-881bac">
+<div class="s-fc3983 fx-slide"></div>
+<div class="s-50bfba fx-slide"></div>
+</div>
+<div class="s-a7f05b"></div>
+<div class="s-d3fd67"></div>
+</div>
+</div>
+
+<p class="s-747862">цвет — человек свободен · рамка — свободны все · пример данных</p>
+</section>
+
+<!-- best window -->
+<div class="s-282cf7">
+<div class="grow"><div class="s-282e68">лучшее окно</div><div class="s-ecf029">сегодня 19:30–21:00</div><div class="s-645e82">свободны все четверо</div></div>
+<a class="s-e9e252" href="propose-meeting.html">позвать</a>
+</div>
+
+</main>
+
+<nav class="s-cbd2e4" aria-label="Основное меню" data-nav>
+<a class="s-356020" href="day.html">
+<svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="#4B4B70" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3.5" y="5" width="17" height="15" rx="3"></rect><path d="M8 3v4M16 3v4M3.5 10h17"></path></svg>мой день</a>
+<a class="s-ed3467" href="schedule.html">
+<svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="#2F4BFF" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 7h16M4 12h16M4 17h10"></path></svg>расписание</a>
+<a class="s-c70ee3" href="add-task.html" aria-label="Добавить дело">
+<svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="#FFFFFF" stroke-width="3" stroke-linecap="round" aria-hidden="true"><path d="M12 4v16M4 12h16"></path></svg></a>
+<a class="s-356020" href="stats.html">
+<svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="#4B4B70" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 20V10M12 20V4M19 20v-7"></path></svg>статистика</a>
+<a class="s-356020" href="compat.html">
+<svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="#4B4B70" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="9" cy="12" r="6"></circle><circle cx="15" cy="12" r="6"></circle></svg>вдвоём</a>
+</nav>
+
+</div>
+</div>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/animejs/3.2.2/anime.min.js"></script>
+<script src="js/data/mock.js?v=527d90d2"></script>
+<script src="js/pages.js"></script>
+<script src="js/core/fx.js?v=6f94340a"></script>
+<script src="js/core/nav.js?v=cdb55f76"></script>
+<script src="js/core/pjax.js?v=f49a0187"></script>
+<script src="js/core/transitions.js?v=b37394f2"></script>
+<script src="js/core/menu.js?v=582e757b"></script>
+<script src="js/main.js?v=d3a9bb43"></script>
+</body>
+</html>
