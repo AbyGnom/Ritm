@@ -1,0 +1,9 @@
+node_modules
+visual/mascot.glb
+visual/mascot-sprites/
+.env
+.env.*
+*.log
+*.blend1
+.DS_Store
+Thumbs.db

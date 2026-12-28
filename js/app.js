@@ -1,0 +1,275 @@
+(function(){
+'use strict';
+const M=RitmModel, app=document.querySelector('#app');
+let state=M.read(localStorage), draft=null, lastRoute='', guestReceipt=state.lastReceipt||null;
+const esc=v=>String(v??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const icons={
+ moon:'<path d="M20 15.2A8.3 8.3 0 0 1 8.8 4 8.8 8.8 0 1 0 20 15.2Z"/>',
+ sun:'<circle cx="12" cy="12" r="4"/><path d="M12 2v2m0 16v2M2 12h2m16 0h2M4.9 4.9l1.4 1.4m11.4 11.4 1.4 1.4m0-14.2-1.4 1.4M6.3 17.7l-1.4 1.4"/>',
+ plus:'<path d="M12 5v14M5 12h14"/>', calendar:'<rect x="3" y="5" width="18" height="16" rx="3"/><path d="M7 3v4m10-4v4M3 10h18m-13 5h3m3 0h3"/>',
+ people:'<circle cx="9" cy="8" r="3"/><path d="M3 20v-2a6 6 0 0 1 12 0v2m1-15a3 3 0 0 1 0 6m5 9v-2a5 5 0 0 0-3-4.6"/>',
+ home:'<path d="m3 11 9-8 9 8v9H3zM9 20v-6h6v6"/>',
+ check:'<path d="m5 12 4 4L19 6"/>', link:'<path d="m10 13 4-4m-6 7-2 2a4 4 0 0 1-5-5l4-4a4 4 0 0 1 5 0m4 6a4 4 0 0 0 5 0l4-4a4 4 0 0 0-5-5l-2 2"/>',
+ clock:'<circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/>', lock:'<rect x="5" y="10" width="14" height="11" rx="3"/><path d="M8 10V7a4 4 0 0 1 8 0v3"/>',
+ x:'<path d="m6 6 12 12M18 6 6 18"/>', repeat:'<path d="M20 8H5l4-4M5 16h15l-4 4M20 8l-4 4M5 16l4-4"/>'
+};
+const icon=(name,size=21)=>'<svg width="'+size+'" height="'+size+'" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">'+icons[name]+'</svg>';
+const btn=(label,href,kind='')=>'<a class="btn '+kind+'" href="'+esc(href)+'">'+label+'</a>';
+const action=(label,name,kind='',extra='')=>'<button type="button" class="btn '+kind+'" data-action="'+name+'" '+extra+'>'+label+'</button>';
+const badge=(label,color='neutral')=>'<span class="badge '+color+'">'+esc(label)+'</span>';
+const logo=()=>'<a class="brand" href="#home"><img src="logo.svg" alt=""><span>ритм</span></a>';
+const dateLabel=d=>new Intl.DateTimeFormat('ru-RU',{weekday:'short',day:'numeric',month:'long'}).format(new Date(d+'T12:00:00'));
+const time=s=>s.start+'–'+s.end;
+const ava=(p,i=0)=>'<span class="avatar '+['lav','mint','pink','yellow'][i%4]+'" title="'+esc(p.name)+'">'+esc(p.name.slice(0,1).toUpperCase())+'</span>';
+const avas=people=>'<div class="avatar-row">'+people.slice(0,6).map(ava).join('')+(people.length>6?'<span class="small"> &nbsp;+'+(people.length-6)+'</span>':'')+'</div>';
+const plural=(n,one,two,many)=>n%100>=11&&n%100<=14?many:n%10===1?one:n%10>=2&&n%10<=4?two:many;
+const npeople=n=>n+' '+plural(n,'участник','участника','участников');
+const fullUrl=route=>location.href.split('#')[0]+route;
+const invitation=m=>fullUrl('#invite/'+M.encode(M.publicMeeting(m)));
+const getMeeting=id=>state.meetings.find(m=>m.id===id);
+const getGroup=id=>state.groups.find(g=>g.id===id);
+const fallback=msg=>'<section class="card empty"><div class="step-icon yellow">'+icon('lock')+'</div><h2>Не удалось открыть</h2><p>'+esc(msg)+'</p>'+btn('К моим встречам','#meetings','primary')+'</section>';
+const notify=(type,payload={})=>window.RitmNotifications.notify(type,payload);
+function save(){try{M.write(localStorage,state);return true}catch(e){state=M.read(localStorage);guestReceipt=state.lastReceipt||null;notify('error',{title:'Данные не сохранены',message:'Проверьте доступ к хранилищу браузера.'});return false}}
+function toast(message){notify('info',{title:message})}
+function votePayload(m,id,updated=false){
+ const r=M.rank(m),p=m.participants.find(p=>p.id===id);
+ return {meeting:m.title,person:p?.name||'Участник',answered:r.answered,total:r.total,updated,href:'#results/'+m.id};
+}
+function importNotice(m,b,old){
+ const updated=Array.isArray(old),choices=m.votes[b.participantId]||[];
+ if(updated&&old.slice().sort().join('|')===choices.slice().sort().join('|'))toast('Этот ответ уже учтён');
+ else notify('vote.received',votePayload(m,b.participantId,updated));
+}
+function route(){const hash=location.hash.slice(1)||'home';const [view,arg]=hash.split('/');return {view,arg,hash}}
+function motionButton(){const enabled=window.RitmMotion?.enabled()!==false;return '<button class="icon-btn motion-toggle" type="button" data-action="motion" title="'+(enabled?'Выключить анимации':'Включить анимации')+'" aria-label="'+(enabled?'Выключить анимации':'Включить анимации')+'" aria-pressed="'+enabled+'"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M4 13h3l3-7 4 12 3-7h3"/><path d="M4 5h4M16 19h4"/></svg></button>'}
+function hookPreviewButton(){return '<button class="hook-preview-btn" type="button" data-action="hook-preview" title="Тест анимации уведомления Босса">Хук</button>'}
+function themeButton(){const dark=document.documentElement.dataset.theme==='dark';return '<button class="icon-btn" type="button" data-action="theme" title="'+(dark?'Светлая тема':'Тёмная тема')+'" aria-label="'+(dark?'Включить светлую тему':'Включить тёмную тему')+'">'+icon(dark?'sun':'moon')+'</button>'}
+function pulseNavigation(){
+ const names=['Свой ритм','Предложить','Совпасть','Повторить'];
+ return '<nav class="pulse-rail" aria-label="Слайды главной">'+names.map((name,i)=>'<button type="button" data-pulse-go="'+i+'" aria-label="Слайд '+(i+1)+': '+name+'" title="'+name+'" aria-current="'+(i===0)+'"><span></span><small>0'+(i+1)+'</small></button>').join('')+'</nav>';
+}
+function layout(content,view,guest=false){
+ const nav=[['home','Главная','home'],['meetings','Мои встречи','calendar'],['groups','Компании','people']];
+ const active=view==='create'||view==='results'||view==='response'?'meetings':view==='group'?'groups':view;
+ const links=nav.map(([key,label])=>'<a href="#'+key+'" class="'+(active===key?'active':'')+'" '+(active===key?'aria-current="page"':'')+'>'+label+'</a>').join('');
+ const mobile=nav.map(([key,label,i])=>'<a href="#'+key+'" class="'+(active===key?'active':'')+'" '+(active===key?'aria-current="page"':'')+'>'+icon(i,20)+label+'</a>').join('');
+ return '<div class="wrap"><header class="topbar '+(guest?'guest-header':'')+'">'+logo()+'<nav class="nav" aria-label="Основное меню">'+links+'</nav><div class="bar-actions">'+(!guest?hookPreviewButton():'')+motionButton()+themeButton()+(!guest?btn(icon('plus',18)+' Встреча','#create','primary sm'):'')+'</div></header><main id="main">'+content+'</main><footer class="footer">'+logo()+'<span>Встречайтесь чаще. Планируйте меньше.</span><span>Прототип · данные хранятся в браузере</span>'+''+'</footer></div>'+(!guest?'<nav class="mobile-nav" aria-label="Мобильное меню">'+mobile+'</nav>':'')+(view==='home'?pulseNavigation():'')
+}
+function intro(eyebrow,title,description,cta=''){
+ const kind=route().view,withHero=['meetings','groups','group','create','results'].includes(kind);
+ const motif=withHero?'<div class="intro-motif"><div class="intro-signal"><svg viewBox="0 0 360 70" fill="none" aria-hidden="true"><path d="M0 49h32l12-6 10 6h28l7 7 11-35 15 43 12-15h30l12-8 12 8h26l8 6 13-38 12 47 12-15h38l12-8 12 8h26" pathLength="100" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/><path class="intro-signal-impulse" d="M0 49h32l12-6 10 6h28l7 7 11-35 15 43 12-15h30l12-8 12 8h26l8 6 13-38 12 47 12-15h38l12-8 12 8h26" pathLength="100" stroke="var(--accent)" stroke-width="2.5" stroke-linecap="round"/></svg><button class="mini-mascot" type="button" aria-label="Поприветствовать героя" title="Поприветствовать героя"><canvas data-mini-mascot width="220" height="270" aria-hidden="true"></canvas></button></div><span class="intro-motif-label">СВОЙ РИТМ / ОБЩЕЕ ВРЕМЯ</span></div>':'';
+ return '<div class="page-intro '+(withHero?'with-hero':'')+'"><div class="intro-copy">'+(eyebrow?'<div class="eyebrow">'+eyebrow+'</div>':'')+'<h1>'+title+'</h1><p>'+description+'</p>'+(cta?'<div class="intro-actions">'+cta+'</div>':'')+'</div>'+motif+'</div>'
+}
+function home(){
+ return `<div class="pulse-story" id="pulse-story">
+   <div class="pulse-stage">
+     <canvas class="pulse-canvas" id="pulse-canvas" aria-hidden="true"></canvas>
+     <div class="pulse-grain"></div>
+     <div class="pulse-grid"></div>
+     <div class="pulse-index"><span data-pulse-number>01</span><i></i><span>04</span></div>
+   <div class="pulse-chapters">
+     <section class="pulse-chapter chapter-first" data-chapter="0">
+       <div class="chapter-content">
+
+         <h1>Поймайте<br>общий <em>ритм.</em></h1><div class="chapter-detail">
+         <p>У всех своё расписание. Ритм находит время, когда вы наконец сможете собраться всей компанией.</p>
+         <div class="chapter-actions">${btn('Создать встречу <span aria-hidden="true">↗</span>','#create','primary')}${action('Посмотреть пример ↗','demo','quiet')}</div>
+         <div class="chapter-note">Без регистрации для гостей. Без бесконечных переписок.</div><button type="button" class="pulse-send" data-pulse-send>Пустить импульс ↗</button></div>
+       </div>
+     </section>
+     <section class="pulse-chapter align-right" data-chapter="1">
+       <div class="chapter-content">
+
+         <h2>Каждый живёт<br> в своём ритме.</h2><div class="chapter-detail">
+         <p>Выберите несколько вариантов времени и отправьте одну ссылку в общий чат. Друзья отмечают, когда им удобно.</p>
+         <div class="chapter-note">Не нужно открывать свой личный календарь.</div><button type="button" class="pulse-send" data-pulse-send>Пустить импульс ↗</button></div>
+       </div>
+     </section>
+     <section class="pulse-chapter" data-chapter="2">
+       <div class="chapter-content">
+
+         <h2>Наконец-то<br> все свободны<span class="accent-period">.</span></h2><div class="chapter-detail">
+         <div class="chapter-time"><span>19:30</span><small>ПЯТНИЦА / ВСТРЕЧА<br>4 ИЗ 4 СВОБОДНЫ</small></div>
+         <p>Ритм сравнит ответы и покажет лучшее окно. Вы выбираете то время, которое подходит всем.</p>
+         <div class="chapter-actions">${action('Открыть пример встречи ↗','demo','quiet')}</div><button type="button" class="pulse-send" data-pulse-send>Пустить импульс ↗</button></div>
+       </div>
+     </section>
+     <section class="pulse-chapter align-right chapter-last" data-chapter="3">
+       <div class="chapter-content">
+
+         <h2>Встречайтесь<br> чаще<span class="accent-period">.</span></h2><div class="chapter-detail">
+         <p>Сохраните свою компанию. В следующий раз Ритм предложит знакомые интервалы, а друзья просто подтвердят время.</p>
+         <div class="chapter-actions">${btn('Создать встречу <span aria-hidden="true">↗</span>','#create','primary')}${btn('Мои компании','#groups','quiet')}</div><button type="button" class="pulse-send" data-pulse-send>Пустить импульс ↗</button></div>
+       </div>
+     </section>
+   </div>
+   </div>
+ </div>`;
+}
+function meetingRow(m){
+ const r=M.rank(m),s=m.confirmed?m.slots.find(x=>x.id===m.confirmed.slotId):null;
+ return '<article class="meeting-row"><div><div class="status-line">'+badge(m.confirmed?'Подтверждена':r.complete?'Все ответили':'Ждём ответы',m.confirmed||r.complete?'mint':'yellow')+(m.example?badge('Пример','lav'):'')+'</div><h3>'+esc(m.title)+'</h3><p>'+esc(m.group||'Разовая встреча')+' · '+(s?esc(dateLabel(s.date)+' · '+time(s)):r.answered+' из '+r.total+' ответили')+'</p><div class="meter" aria-label="Ответили '+r.answered+' из '+r.total+'"><span style="width:'+Math.round(r.answered/r.total*100)+'%"></span></div></div>'+btn(m.confirmed?'Посмотреть':'Открыть','#results/'+m.id,'sm')+'</article>'
+}
+function meetings(){
+ const active=state.meetings.filter(m=>!m.confirmed),done=state.meetings.filter(m=>m.confirmed);
+ const empty='<div class="card empty"><div class="step-icon lav">'+icon('calendar')+'</div><h2>Ещё нет ни одной встречи</h2><p>Создайте первую встречу или откройте пример с готовыми ответами друзей.</p><div class="actions" style="justify-content:center">'+btn('Создать встречу','#create','primary')+action('Попробовать пример','demo')+'</div></div>';
+ return intro('Ваши планы','Мои встречи','Все приглашения, ответы друзей и подтверждённые встречи в одном месте.',btn(icon('plus',18)+' Новая встреча','#create','primary'))+(state.meetings.length?'<div class="grid-2"><div class="stack"><section class="card"><div class="section-title"><h2>В процессе</h2>'+badge(active.length,'lav')+'</div>'+(active.length?'<div class="meeting-list">'+active.map(meetingRow).join('')+'</div>':'<p class="muted">Открытых приглашений нет.</p>')+'</section><section class="card"><div class="section-title"><h2>Подтверждённые</h2>'+badge(done.length,'mint')+'</div>'+(done.length?'<div class="meeting-list">'+done.map(meetingRow).join('')+'</div>':'<p class="muted">Здесь появятся согласованные встречи.</p>')+'</section></div><aside class="card lav"><div class="step-icon">'+icon('repeat')+'</div><h2>Одни и те же друзья?</h2><p style="margin:9px 0 18px">Сохраните состав компании и повторяйте встречи без заполнения с нуля.</p>'+btn('Компании','#groups')+'</aside></div>':empty)
+}
+function newDraft(group){
+ const friday=(()=>{let d=M.today();for(let i=1;i<=7;i++){const next=M.datePlus(d,i);if(new Date(next+'T12:00:00').getDay()===5)return next}return M.datePlus(d,1)})();
+ const templates=group?M.repeat(group):[];
+ return {title:group?.lastTitle||'',host:group?.host||'',guests:group?.guests?.join(', ')||'',group:group?.name||'',groupId:group?.id||null,note:'',slots:templates.length?templates:[{date:friday,start:'19:30',end:'21:00'},{date:M.datePlus(friday,1),start:'19:30',end:'21:00'}]}
+}
+function slotHtml(s,i){return '<div class="slot-row" data-slot data-preferred="'+(s.preferred?'1':'0')+'"><div class="field"><label for="date-'+i+'">Дата</label><input id="date-'+i+'" aria-label="Дата варианта '+(i+1)+'" type="date" min="'+M.today()+'" value="'+esc(s.date)+'" required></div><div class="field"><label for="start-'+i+'">Начало</label><input id="start-'+i+'" aria-label="Начало варианта '+(i+1)+'" type="time" value="'+esc(s.start)+'" required></div><div class="field"><label for="end-'+i+'">Конец</label><input id="end-'+i+'" aria-label="Конец варианта '+(i+1)+'" type="time" value="'+esc(s.end)+'" required></div><button type="button" class="remove-slot" data-action="remove-slot" data-index="'+i+'" aria-label="Удалить вариант '+(i+1)+'" '+(draft.slots.length===1?'disabled':'')+'>'+icon('x',18)+'</button></div>'}
+function create(groupId){
+ if(!draft)draft=newDraft(getGroup(groupId));
+ return intro('Новая встреча','Когда соберёмся?','Выберите несколько вариантов, которые удобны вам. Друзьям останется только отметить, когда они свободны.')+'<div class="grid-2"><form id="create-form" class="card raised stack"><div class="field"><label for="title">Название встречи</label><input id="title" name="title" maxlength="100" placeholder="Например, вечер Dota 2" required value="'+esc(draft.title)+'"></div><div class="grid-even"><div class="field"><label for="host">Ваше имя</label><input id="host" name="host" maxlength="40" placeholder="Илья" required value="'+esc(draft.host)+'"></div><div class="field"><label for="group">Название компании (необязательно)</label><input id="group" name="group" maxlength="60" placeholder="Пати на вечер" value="'+esc(draft.group)+'"></div></div><div class="field"><label for="guests">Кого зовём?</label><textarea id="guests" name="guests" placeholder="Катя, Мария, Дима" required maxlength="650">'+esc(draft.guests)+'</textarea><span class="small">Имена через запятую или с новой строки. Максимум 15. Себя добавлять не нужно.</span></div><div class="field"><label for="note">Детали (необязательно)</label><textarea id="note" name="note" maxlength="300" placeholder="Где, во что играем или повод">'+esc(draft.note)+'</textarea></div><div class="form-section"><h2>Варианты времени</h2><p class="muted small" style="margin-bottom:13px">Часовой пояс организатора: '+esc(M.zone())+'. Вы свободны во всех предложенных вариантах; позже свой голос можно изменить.</p><div id="slot-list" class="stack-tight">'+draft.slots.map(slotHtml).join('')+'</div>'+(draft.slots.some(s=>s.preferred)?'<p class="small" style="margin-top:8px">Подставили прошлые варианты на следующую неделю, включая подтверждённое время.</p>':'')+'<div class="actions" style="margin-top:12px">'+action(icon('plus',18)+' Добавить вариант','add-slot','sm')+action('Вечера выходных','weekend','sm soft')+'</div></div><div class="hint">'+icon('lock',18)+' В ссылке будут имена, описание и варианты этой встречи. Личное расписание не требуется.</div><div id="form-error" class="error" role="alert"></div><button class="btn primary block" type="submit">Создать приглашение</button></form><aside class="stack"><section class="card mint"><div class="step-icon">'+icon('link')+'</div><h2>Никаких аккаунтов</h2><p style="margin-top:9px">Скопируйте приглашение, отправьте в чат компании. Каждый выбирает своё имя и отмечает удобное время.</p></section><section class="card"><h3>Что будет дальше</h3><div class="stack-tight" style="margin-top:15px"><div class="preview-row">'+icon('check')+' Друзья голосуют</div><div class="preview-row">'+icon('check')+' Ритм сравнивает варианты</div><div class="preview-row">'+icon('check')+' Вы подтверждаете общее окно</div></div></section><div class="hint"><strong>Пока без сервера.</strong> Ответы в другом браузере можно передать организатору ссылкой на ответ. Автоматическая синхронизация появится с бэкендом.</div></aside></div>'
+}
+function syncDraft(){
+ const form=document.querySelector('#create-form');if(!form||!draft)return;
+ for(const k of ['title','host','group','guests','note'])draft[k]=form.elements[k].value;
+ const group=getGroup(draft.groupId);if(group&&group.name!==draft.group)draft.groupId=null;
+ draft.slots=[...form.querySelectorAll('[data-slot]')].map(row=>{const [date,start,end]=row.querySelectorAll('input');return {date:date.value,start:start.value,end:end.value,preferred:row.dataset.preferred==='1'}})
+}
+function slotsOnly(){document.querySelector('#slot-list').innerHTML=draft.slots.map(slotHtml).join('')}
+function groups(){
+ const items=state.groups.map(g=>'<article class="card group-card raised">'+avas([{name:g.host},...g.guests.map(name=>({name}))])+'<h3>'+esc(g.name)+'</h3><p>'+npeople(g.guests.length+1)+' · '+g.meetingIds.length+' '+plural(g.meetingIds.length,'встреча','встречи','встреч')+'</p><div class="actions">'+btn('Повторить встречу','#create/'+g.id,'primary sm')+btn('История','#group/'+g.id,'sm')+'</div></article>').join('');
+ return intro('Ваш круг','Компании','Один раз сохраните состав друзей, затем повторяйте встречи с готовыми участниками и временем.',btn('Новая встреча','#create','primary'))+(items?'<div class="grid-3">'+items+'</div>':'<section class="card empty"><div class="step-icon mint">'+icon('people')+'</div><h2>Ваша первая компания</h2><p>Введите название компании при создании встречи. Ритм запомнит участников и предложенные окна времени.</p>'+btn('Создать встречу','#create','primary')+'</section>')+'<div class="card lav strip"><div><h2>Время запоминается, а не угадывается</h2><p>Повторная встреча предложит те же дни недели и часы. Друзья подтвердят, что всё ещё могут.</p></div>'+icon('repeat',34)+'</div>'
+}
+function groupView(g){
+ if(!g)return fallback('Компания не найдена.');
+ return intro('Компания',esc(g.name),'Состав вашей компании и история совместных планов.',btn('Повторить встречу','#create/'+g.id,'primary'))+'<div class="grid-2"><section class="card stack"><h2>История встреч</h2><div class="meeting-list">'+g.meetingIds.map(getMeeting).filter(Boolean).reverse().map(meetingRow).join('')+'</div></section><aside class="card stack"><h2>Состав</h2>'+[{name:g.host,host:true},...g.guests.map(name=>({name}))].map((p,i)=>'<div class="member-row">'+ava(p,i)+'<b class="grow">'+esc(p.name)+'</b>'+(p.host?badge('Организатор','lav'):'')+'</div>').join('')+'<div class="hint">При новой встрече участники и прошлые окна будут заполнены автоматически.</div></aside></div>'
+}
+function results(m){
+ if(!m)return fallback('Встреча не найдена в этом браузере.');
+ const r=M.rank(m),b=r.best,c=m.confirmed?m.slots.find(s=>s.id===m.confirmed.slotId):null;
+ const url=invitation(m);
+ const resultTitle=c?'Встреча подтверждена':!r.complete?'Пока ждём ответы':b.unanimous?'Нашли общее окно!':'Общего окна нет';
+ const chosen=c||b;
+ const summary=c?'Время выбрано организатором.':!r.complete?'Предварительный результат: '+r.answered+' из '+r.total+' ответили.':b.unanimous?'В это время свободны все: '+npeople(r.total)+'.':b.count?'Лучший вариант подходит '+b.count+' из '+r.total+'. Не все смогут прийти.':'Ни один предложенный вариант не подходит.';
+ const color=c||r.complete&&b.unanimous?'mint':'yellow';
+ const memberStatus=p=>Object.hasOwn(m.votes,p.id)?badge('Ответил','mint'):badge('Ждём','neutral');
+ return intro('Результаты встречи',esc(m.title),esc(m.group||'Разовая встреча')+' · '+npeople(r.total)+' · '+esc(m.zone),btn('Все встречи','#meetings','sm'))+
+ '<div class="grid-2"><div class="stack"><section class="card raised '+color+'"><div class="status-line">'+badge(resultTitle,color)+'</div><div class="best-time">'+esc(dateLabel(chosen.date))+'<br>'+time(chosen)+'</div><p>'+esc(summary)+'</p>'+(c?action('Скопировать итог','copy-summary','sm', 'data-id="'+m.id+'"'):r.complete&&b.unanimous?action(icon('check',18)+' Подтвердить это время','confirm','primary', 'data-id="'+m.id+'" data-slot="'+b.id+'"'):'')+'</section>'+
+ (!c?'<section class="card"><div class="section-title"><h2>Приглашение</h2>'+badge('Без регистрации','mint')+'</div><p class="muted" style="margin-bottom:12px">Скопируйте ссылку в чат. Каждый участник выбирает своё имя.</p><div class="copy-row"><input class="input" id="invite-link" aria-label="Ссылка на приглашение" readonly value="'+esc(url)+'">'+action('Копировать','copy-invite','primary','data-id="'+m.id+'"')+'</div><div class="actions" style="margin-top:13px">'+btn('Открыть как гость',url,'sm')+'</div><p class="small" style="margin-top:12px">Без сервера голос из другого браузера нужно передать ссылкой на ответ. В этом браузере ответ сразу появится здесь.</p><form id="import-form" data-id="'+m.id+'" class="form-section stack-tight"><label class="field-label" for="response-token">Ответ от друга</label><div class="copy-row"><input class="input" id="response-token" name="token" placeholder="Вставьте ссылку или код ответа" required>'+ '<button class="btn sm" type="submit">Добавить ответ</button></div><div id="import-error" class="error" role="alert"></div></form></section>':'<section class="card"><h2>Следующая встреча</h2><p class="muted" style="margin:9px 0 16px">Сохраните привычный состав и предложите новые даты.</p>'+(m.groupId?btn('Повторить встречу','#create/'+m.groupId,'primary'):btn('Создать новую встречу','#create','primary'))+'</section>')+
+ '<section class="card"><div class="section-title"><h2>Все варианты</h2>'+badge(r.answered+'/'+r.total+' ответов','lav')+'</div><div class="result-list">'+r.slots.map(s=>{
+ const universal=s.unanimous,confirmed=c?.id===s.id,canChoose=!c&&r.complete&&s.count>0;
+ return '<div class="result-row"><div><h3>'+esc(dateLabel(s.date))+' · '+time(s)+'</h3><span class="small">'+(universal?'Подходит всем':s.count+' из '+s.total+' могут'+(s.waiting.length?', '+s.waiting.length+' ещё не ответили':''))+'</span><div class="meter"><span style="width:'+Math.round(s.count/s.total*100)+'%"></span></div>'+(!universal&&s.no.length?'<div class="small">Не могут: '+esc(s.no.map(p=>p.name).join(', '))+'</div>':'')+'</div><div class="actions">'+(confirmed?badge('Выбрано','mint'):universal?badge('Все свободны','mint'):'')+(canChoose?action(universal?'Выбрать':'Выбрать не для всех','confirm','sm','data-id="'+m.id+'" data-slot="'+s.id+'"'):'')+'</div></div>'
+ }).join('')+'</div>'+(!c&&r.complete&&!b.unanimous?'<div class="hint" style="margin-top:15px">Можно выбрать частичный вариант с явным подтверждением или создать новое приглашение с другими датами. '+btn('Новые варианты',m.groupId?'#create/'+m.groupId:'#create','sm')+'</div>':'')+'</section>'+
+ '<section class="card"><div class="section-title"><h2>Кто когда может</h2></div><div class="matrix-scroll"><table class="matrix"><thead><tr><th>Участник</th>'+m.slots.map(s=>'<th>'+esc(dateLabel(s.date))+'<br>'+time(s)+'</th>').join('')+'</tr></thead><tbody>'+m.participants.map(p=>'<tr><th scope="row">'+esc(p.name)+'</th>'+m.slots.map(s=>{const has=Object.hasOwn(m.votes,p.id),yes=m.votes[p.id]?.includes(s.id);return '<td><span class="vote-dot '+(has?(yes?'yes':'no'):'wait')+'" aria-label="'+(has?(yes?'Свободен':'Не может'):'Не ответил')+'">'+(has?(yes?'✓':'×'):'·')+'</span></td>'}).join('')+'</tr>').join('')+'</tbody></table></div><p class="small" style="margin-top:12px">✓ свободен · × не может · · ещё не ответил</p></section></div>'+
+ '<aside class="stack"><section class="card"><div class="section-title"><h2>Участники</h2>'+badge(r.answered+' / '+r.total,'lav')+'</div>'+m.participants.map((p,i)=>'<div class="member-row">'+ava(p,i)+'<div class="grow"><b>'+esc(p.name)+'</b><div class="small">'+(p.id===m.hostId?'Организатор':'Гость')+'</div></div>'+memberStatus(p)+'</div>').join('')+(!c?action('Изменить свой ответ','host-vote','sm','data-id="'+m.id+'"'):'')+'</section><section class="card lav"><div class="step-icon">'+icon('lock')+'</div><h3>Только свободное время</h3><p style="margin-top:8px">В Ритме не нужно раскрывать работу, учёбу и личные дела. Участники видят только варианты этой встречи.</p></section><button class="text-btn" type="button" data-action="delete" data-id="'+m.id+'">Удалить встречу из этого браузера</button></aside></div>'
+}
+function invite(token,hostMode=false){
+ let m;
+ try{m=hostMode?getMeeting(token):M.validateInvite(M.decode(token));if(!m)throw Error('Встреча не найдена.')}catch(e){return fallback(e.message)}
+ const existing=getMeeting(m.id);
+ if(existing?.confirmed)return '<div class="guest-wrap">'+intro('Приглашение',esc(m.title),'Встреча уже подтверждена. Свяжитесь с организатором, если нужно изменить время.')+btn('На главную','#home','primary')+'</div>';
+ const people=hostMode?m.participants.filter(p=>p.id===m.hostId):m.participants.filter(p=>p.id!==m.hostId);
+ const localSaved=state.guestVotes[m.id]||{};
+ const selected=hostMode?m.hostId:people.length===1?people[0].id:localSaved.last||'';
+ const choices=hostMode?m.votes[m.hostId]||[]:(localSaved[selected]||existing?.votes[selected]||m.suggestions?.[selected]||[]);
+ const hasSuggestion=selected&&Object.hasOwn(m.suggestions||{},selected);
+ const remembered=hostMode?false:(localSaved['remember:'+selected]??existing?.recurring?.[selected]??!!hasSuggestion);
+ return '<div class="guest-wrap">'+intro('Приглашение от '+esc(m.host),esc(m.title),'Отметьте все варианты, когда вам удобно. Регистрация не нужна.')+'<section class="card raised stack"><div class="status-line">'+badge(m.group||'Разовая встреча','lav')+badge(npeople(m.participants.length),'mint')+'</div>'+(m.note?'<p>'+esc(m.note)+'</p>':'')+'<form id="vote-form" data-token="'+esc(token)+'" data-host="'+(hostMode?'1':'0')+'" class="stack"><div class="field"><label for="participant">Кто вы?</label><select required name="participant" id="participant" '+(hostMode?'disabled':'')+'><option value="">Выберите своё имя</option>'+people.map(p=>'<option value="'+p.id+'" '+(p.id===selected?'selected':'')+'>'+esc(p.name)+'</option>').join('')+'</select></div><fieldset><legend>Когда вы свободны?</legend><p class="small">Время указано в часовом поясе '+esc(m.zone)+'. Можно отметить несколько вариантов или ни одного.</p><div id="suggestion-note" class="hint" '+(hasSuggestion?'':'hidden')+'>Подставлены ваши привычные окна. Проверьте и подтвердите или измените их.</div><div class="vote-list">'+m.slots.map(s=>'<label class="vote-option"><input type="checkbox" name="choice" value="'+s.id+'" '+(choices.includes(s.id)?'checked':'')+'><span><strong>'+esc(dateLabel(s.date))+'</strong><span class="small">'+time(s)+'</span></span>'+'<span class="badge neutral vote-label" aria-hidden="true"><span class="not-picked">Выбрать</span><span class="picked">Выбрано</span></span>'+'</label>').join('')+'</div></fieldset><div class="hint">Если не можете ни в одно из предложенных окон, оставьте все варианты пустыми.</div>'+(!hostMode&&m.group?'<label class="check"><input type="checkbox" id="remember-window" '+(remembered?'checked':'')+'> <span>Запомнить мои обычные окна для будущих встреч этой компании. Ритм предложит их в следующий раз, но не отправит ответ без меня.</span></label>':'')+'<div class="error" id="vote-error" role="alert"></div><button class="btn primary block" type="submit">Сохранить ответ</button></form></section><p class="small" style="margin:17px 0;text-align:center">Название ваших личных дел не требуется. В прототипе ответы не отправляются на сервер.</p></div>'
+}
+function receipt(){
+ if(!guestReceipt)return fallback('Сначала отметьте удобное время в приглашении.');
+ const {m,b}=guestReceipt,local=getMeeting(m.id);
+ const url=fullUrl('#response/'+M.encode(b));
+ return '<div class="guest-wrap">'+intro('Готово','Ответ сохранён!',local?'Организатор может увидеть его в результатах этой встречи.':'Передайте ответ организатору, чтобы он увидел ваше время.')+'<section class="card mint raised stack"><div class="step-icon">'+icon('check',26)+'</div><h2>'+esc(m.title)+'</h2><p>'+ (b.choices.length?'Вы отметили '+b.choices.length+' '+plural(b.choices.length,'вариант','варианта','вариантов')+'.':'Вы сообщили, что ни один вариант не подходит.')+'</p><div class="copy-row"><input class="input" id="ballot-link" readonly aria-label="Ссылка с ответом" value="'+esc(url)+'">'+action('Копировать ответ','copy-ballot','primary')+'</div><div class="actions">'+btn('Изменить ответ','#invite/'+M.encode(M.publicMeeting(m)),'sm')+(local?btn('К результатам','#results/'+m.id,'sm'):'')+'</div></section><p class="small" style="margin-top:14px">Пока нет бэкенда: если вы голосовали со своего устройства, отправьте ссылку организатору.</p></div>'
+}
+function response(token){
+ try{const b=M.decode(token),m=getMeeting(b.meetingId);if(!m)throw Error('Откройте ссылку в том браузере, где создавали встречу.');if(!m.participants.some(p=>p.id===b.participantId&&p.id!==m.hostId)||!Array.isArray(b.choices)||b.choices.some(s=>!m.slots.some(t=>t.id===s)))throw Error('Некорректный ответ.');
+ return '<div class="guest-wrap">'+intro('Ответ друга',esc(m.title),esc(m.participants.find(p=>p.id===b.participantId).name)+' отправил ответ на вашу встречу.')+'<section class="card stack"><h2>Добавить ответ?</h2><p>'+ (b.choices.length?'Выбрано вариантов: '+b.choices.length:'Ни одно время не подходит.')+'</p>'+action('Принять ответ','accept-ballot','primary','data-token="'+esc(token)+'')+btn('Вернуться к встрече','#results/'+m.id)+'</section></div>';
+ }catch(e){return fallback(e.message)}
+}
+function render(){
+ const r=route();if(r.view!=='create'||r.hash!==lastRoute)draft=null;
+ let html,guest=false;
+ switch(r.view){case 'home':html=home();break;case 'meetings':html=meetings();break;case 'groups':html=groups();break;case 'group':html=groupView(getGroup(r.arg));break;case 'create':html=create(r.arg);break;case 'results':html=results(getMeeting(r.arg));break;case 'invite':html=invite(r.arg);guest=true;break;case 'host-vote':html=invite(r.arg,true);guest=true;break;case 'receipt':html=receipt();guest=true;break;case 'response':html=response(r.arg);guest=true;break;default:html=fallback('Страница не найдена.');}
+ if(lastRoute!==r.hash)window.scrollTo({top:0,left:0,behavior:'instant'});
+ 
+ app.innerHTML=layout(html,r.view,guest);lastRoute=r.hash;
+ document.body.dataset.view=r.view;document.dispatchEvent(new CustomEvent('ritm:render'));
+ document.title='Ритм · '+({home:'Встречайтесь чаще',meetings:'Мои встречи',groups:'Компании',create:'Новая встреча',results:'Результаты',invite:'Приглашение',receipt:'Ответ сохранён',group:'Компания',response:'Ответ друга','host-vote':'Мой голос'}[r.view]||'Встречи');
+}
+function animateRoute(){
+ if(route().hash===lastRoute){render();return}
+ if(window.RitmMotion)window.RitmMotion.turn(render);else render();
+}
+function navigate(hash){if(location.hash===hash)render();else location.hash=hash}
+async function copy(value,input){
+ try{if(navigator.clipboard&&window.isSecureContext){await navigator.clipboard.writeText(value);notify('copy.success',{body:'Ссылка готова для отправки'});return}}
+ catch(e){}
+ if(input){input.focus();input.select();input.setSelectionRange(0,input.value.length);try{if(document.execCommand('copy')){notify('copy.success',{body:'Ссылка готова для отправки'});return}}catch(e){}}
+ notify('info',{title:'Скопируйте ссылку вручную',body:'Выделите её и нажмите Ctrl+C.'})
+}
+function importValue(value,m){const raw=value.trim();const token=raw.includes('#response/')?raw.split('#response/')[1]:raw;const b=M.decode(token);const old=m.votes[b.participantId]?.slice();M.importBallot(m,b);M.updatePreference(state,m,b.participantId);return {b,old}}
+app.addEventListener('click',async e=>{
+ const el=e.target.closest('[data-action]');if(!el){const a=e.target.closest('a[href^="#"]');if(a&&a.getAttribute('href')==='#'+route().hash){e.preventDefault();window.scrollTo({top:0,behavior:window.RitmMotion?.enabled()===false?'instant':'smooth'})}return;}
+ const name=el.dataset.action,m=getMeeting(el.dataset.id);
+ try{
+ switch(name){
+ case 'hook-preview':{const previous=document.querySelector('.ritm-notice[data-event="hook.preview"]');if(previous)await window.RitmNotifications.dismiss(previous.dataset.noticeId);notify('hook.preview',{eventId:'hook-preview'});break}
+ case 'motion':{window.RitmMotion.set(window.RitmMotion.enabled()?'off':'on');el.outerHTML=motionButton();document.querySelector('[data-action=motion]')?.focus({preventScroll:true});toast(window.RitmMotion.enabled()?'Анимации включены':'Анимации выключены');break}
+ case 'theme':{const theme=document.documentElement.dataset.theme==='dark'?'light':'dark';document.documentElement.dataset.theme=theme;try{localStorage.setItem('ritm.theme',theme)}catch(e){}el.outerHTML=themeButton();document.querySelector('[data-action=theme]')?.focus({preventScroll:true});window.RitmVisual?.theme();break}
+ case 'replay-intro':window.RitmVisual?.replay();break;
+ case 'demo':M.seed(state);save();navigate('#results/'+state.meetings.find(m=>m.example).id);break;
+ case 'add-slot':syncDraft();if(draft.slots.length>=12){notify('info',{title:'Максимум 12 вариантов',body:'Удалите один из вариантов, чтобы добавить новый.'});break}draft.slots.push({date:M.datePlus(M.today(),1),start:'19:00',end:'20:30'});slotsOnly();document.querySelector('#date-'+(draft.slots.length-1)).focus();break;
+ case 'remove-slot':syncDraft();if(draft.slots.length>1){draft.slots.splice(Number(el.dataset.index),1);slotsOnly()}break;
+ case 'weekend':{syncDraft();let sat=M.today();for(let i=1;i<=7;i++){let d=M.datePlus(M.today(),i);if(new Date(d+'T12:00:00').getDay()===6){sat=d;break}}draft.slots=[{date:sat,start:'18:00',end:'19:30'},{date:sat,start:'20:00',end:'21:30'},{date:M.datePlus(sat,1),start:'19:30',end:'21:00'}];slotsOnly();toast('Добавили три варианта на выходные');break}
+ case 'copy-invite':if(m)await copy(invitation(m),document.querySelector('#invite-link'));break;
+ case 'copy-ballot':if(guestReceipt)await copy(fullUrl('#response/'+M.encode(guestReceipt.b)),document.querySelector('#ballot-link'));break;
+ case 'copy-summary':if(m?.confirmed){const s=m.slots.find(s=>s.id===m.confirmed.slotId);const value=m.title+' — '+dateLabel(s.date)+', '+time(s)+' ('+m.zone+')';try{await navigator.clipboard.writeText(value);notify('copy.success',{body:'Итог встречи готов для отправки'})}catch(e){window.prompt('Скопируйте итог встречи:',value)}}break;
+ case 'confirm':{const s=M.rank(m).slots.find(s=>s.id===el.dataset.slot);if(!s)break;if(!s.unanimous&&!window.confirm('Не смогут прийти: '+s.no.map(p=>p.name).join(', ')+'. Всё равно подтвердить?'))break;M.confirm(m,s.id,!s.unanimous);M.remember(state,m);if(!save())break;render();notify('meeting.confirmed',{meeting:m.title,when:dateLabel(s.date)+' · '+time(s)});break}
+ case 'host-vote':if(m)navigate('#host-vote/'+m.id);break;
+ case 'accept-ballot':{const b=M.decode(el.dataset.token),target=getMeeting(b.meetingId);if(!target)throw Error('Встреча не найдена.');const old=target.votes[b.participantId]?.slice();M.importBallot(target,b);M.updatePreference(state,target,b.participantId);if(!save())break;navigate('#results/'+target.id);importNotice(target,b,old);break}
+ case 'delete':if(m&&window.confirm('Удалить эту встречу и её ответы из браузера?')){state.meetings=state.meetings.filter(v=>v.id!==m.id);state.groups.forEach(g=>g.meetingIds=g.meetingIds.filter(id=>id!==m.id));delete state.guestVotes[m.id];if(!save())break;navigate('#meetings');notify('meeting.deleted',{meeting:m.title})}break;
+ }
+ }catch(err){notify('error',{message:err.message})}
+});
+app.addEventListener('change',e=>{
+ if(e.target.id!=='participant')return;
+ const form=e.target.form;try{const m=M.validateInvite(M.decode(form.dataset.token));const id=e.target.value;const local=getMeeting(m.id),saved=state.guestVotes[m.id]||{};
+ const hasSuggestion=Object.hasOwn(m.suggestions||{},id);
+ const votes=saved[id]||local?.votes[id]||m.suggestions?.[id]||[];
+ form.querySelectorAll('[name=choice]').forEach(x=>x.checked=votes.includes(x.value));
+ const helper=form.querySelector('#suggestion-note');if(helper)helper.hidden=!hasSuggestion;
+ const check=form.querySelector('#remember-window');if(check)check.checked=saved['remember:'+id]??local?.recurring?.[id]??hasSuggestion}catch(e){}
+});
+app.addEventListener('submit',e=>{
+ e.preventDefault();const f=e.target;
+ if(f.id==='create-form'){
+  try{syncDraft();const guests=draft.guests.split(/[,;\n]+/).map(x=>x.trim()).filter(Boolean);const m=M.makeMeeting({...draft,guests});M.applyPreferences(m,getGroup(draft.groupId));state.meetings.unshift(m);M.remember(state,m);if(!save())return;draft=null;navigate('#results/'+m.id);notify('meeting.created',{meeting:m.title,total:m.participants.length})}
+  catch(err){f.querySelector('#form-error').textContent=err.message;notify('error',{title:'Не удалось создать встречу',message:err.message})}
+ }else if(f.id==='vote-form'){
+  try{const host=f.dataset.host==='1',m=host?getMeeting(f.dataset.token):M.validateInvite(M.decode(f.dataset.token)),id=host?m.hostId:f.elements.participant.value;
+  if(!id||!m.participants.some(p=>p.id===id&&(host||p.id!==m.hostId)))throw Error('Выберите своё имя.');
+  const choices=[...f.querySelectorAll('[name=choice]:checked')].map(x=>x.value);const local=getMeeting(m.id);const remember=!!f.querySelector('#remember-window')?.checked;
+  if(local?.confirmed)throw Error('Встреча уже подтверждена.');
+  const old=local?.votes[id]||state.guestVotes[m.id]?.[id];
+  if(local){M.respond(local,id,choices,host?undefined:remember);if(!host)M.updatePreference(state,local,id)}
+  if(host){if(!save())return;navigate('#results/'+m.id);notify('vote.saved',{meeting:m.title,local:true,updated:true});return}
+  state.guestVotes[m.id]={...state.guestVotes[m.id],last:id,[id]:choices,['remember:'+id]:remember};guestReceipt={m,b:M.ballot(m,id,choices,remember)};state.lastReceipt=guestReceipt;if(!save())return;navigate('#receipt');notify('vote.saved',{meeting:m.title,local:!!local,updated:Array.isArray(old)})
+  }catch(err){f.querySelector('#vote-error').textContent=err.message;notify('error',{title:'Не удалось сохранить ответ',message:err.message})}
+ }else if(f.id==='import-form'){
+  try{const m=getMeeting(f.dataset.id);if(!m)throw Error('Встреча не найдена.');const {b,old}=importValue(f.elements.token.value,m);if(!save())return;render();importNotice(m,b,old)}
+  catch(err){f.querySelector('#import-error').textContent=err.message;notify('error',{title:'Не удалось добавить ответ',message:err.message})}
+ }
+});
+document.querySelector('.skip').addEventListener('click',e=>{e.preventDefault();const main=document.querySelector('#main');main.tabIndex=-1;main.focus();main.scrollIntoView()});
+window.addEventListener('hashchange',animateRoute);
+window.addEventListener('storage',e=>{
+ if(e.key===M.KEY){
+  const before=state;state=M.read(localStorage);
+  // Real other-tab responses only. No simulated users or notifications on load.
+  const updates=window.RitmNotifications.changedVotes(before,state);
+  const currentView=route().view;
+  if(currentView!=='create')render();
+  if(!['invite','receipt','host-vote','response'].includes(currentView))for(const event of updates)notify('vote.received',event);
+ }
+ if(e.key==='ritm.theme'){document.documentElement.dataset.theme=e.newValue==='dark'?'dark':'light';const el=document.querySelector('[data-action=theme]');if(el)el.outerHTML=themeButton();window.RitmVisual?.theme()}
+});
+render();
+})();
