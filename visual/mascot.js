@@ -1,5 +1,6 @@
 import * as T from 'three';
 import {createLocomotion} from './locomotion.js';
+import {flipClip,flipTransform,HOOK_START,HOOK_END} from './hook-flip.js';
 import {GLTFLoader} from 'three/addons/loaders/GLTFLoader.js';
 const assets=window.RitmMascotAssets;
 const sprites=assets?.sprites||{};
@@ -64,7 +65,7 @@ export function createMascot(scene,camera,story,kind,lookup,centers,dxs,dzs){
  }
  if(usingGPU){story.dataset.mascotRenderer='loading-rig';loadAsset().then(result=>{
   if(dead)return;model=clone(result.scene);actor.add(model);model.traverse(o=>{if(o.isMesh){o.frustumCulled=false;o.material=o.material.clone();o.material.envMapIntensity=.18;o.material.roughness=Math.max(.92,o.material.roughness);if("specularIntensity" in o.material)o.material.specularIntensity=.32;o.material.onBeforeCompile=shader=>{shader.fragmentShader=shader.fragmentShader.replace("#include <lights_fragment_end>","#include <lights_fragment_end>\nreflectedLight.directDiffuse *= 0.73; reflectedLight.indirectDiffuse *= 0.65; reflectedLight.directSpecular *= 0.42; reflectedLight.indirectSpecular *= 0.38; reflectedLight.directDiffuse *= mix(0.78,1.04,smoothstep(-0.65,0.65,normal.y));")};o.material.customProgramCacheKey=()=> "ritm-mascot-soft-light-v094"}});
-  mixer=new T.AnimationMixer(model);for(const clip of result.animations)actions[clip.name]=mixer.clipAction(clip);
+  mixer=new T.AnimationMixer(model);for(const clip of result.animations)actions[clip.name]=mixer.clipAction(clip);actions[flipClip.name]=mixer.clipAction(flipClip);
   const bones={};model.traverse(o=>{if(o.isBone)bones[o.name.replace(/[^a-zA-Z]/g,'')]=o});
   joints=['L','R'].map(s=>[bones['thigh'+s],bones['shin'+s],bones['foot'+s]]);
   ready=true;playGPU(current,elapsed,0);story.dataset.mascotRenderer='webgl-rig';story.dataset.mascotBones='54';story.dispatchEvent(new Event('ritm:mascot-ready'));
@@ -272,7 +273,7 @@ export function createMascot(scene,camera,story,kind,lookup,centers,dxs,dzs){
   if(live.some(b=>!sampled.has(b.name)))return null;
   const sampleMixer=new T.AnimationMixer(reference),sampleActions=new Map();
   const snapshot=()=>live.map(b=>({p:b.position.clone(),q:b.quaternion.clone(),s:b.scale.clone()}));
-  const initial=snapshot(),initialPosition=actor.position.clone(),initialYaw=actor.rotation.y,initialForeground=foreground,initialShadow=shadowMat.opacity;
+  const initial=snapshot(),initialPosition=actor.position.clone(),initialRotation=actor.quaternion.clone(),initialYaw=actor.rotation.y,initialForeground=foreground,initialShadow=shadowMat.opacity,initialShadowScale=shadow.scale.clone();
   const initialKind=poseKind==='seat'&&(seatActions.has(current)||current==='SitDown'||current==='StandUp')?'seat':poseKind==='lean'?'lean':'stand';
   const upName=initialKind==='seat'?'StandUp':initialKind==='lean'?'LeanOut':null;
   const downName=initialKind==='seat'?'SitDown':initialKind==='lean'?'LeanIn':null;
@@ -285,7 +286,7 @@ export function createMascot(scene,camera,story,kind,lookup,centers,dxs,dzs){
    a.time=clamp(time,0,Math.max(0,a.getClip().duration-.0001));sampleMixer.update(0);
    return live.map(b=>{const r=sampled.get(b.name);return {p:r.position.clone(),q:r.quaternion.clone(),s:r.scale.clone()}})
   }
-  const start=sample('HookNotice',0),end=sample('HookNotice',actions.HookNotice.getClip().duration);
+  const start=sample('HookNotice',HOOK_START),hookEnd=sample('HookNotice',HOOK_END),end=sample(flipClip.name,flipClip.duration);
   const blend=(a,b,u)=>a.map((v,i)=>({p:v.p.clone().lerp(b[i].p,u),q:v.q.clone().slerp(b[i].q,u),s:v.s.clone().lerp(b[i].s,u)}));
   const apply=p=>{for(let i=0;i<live.length;i++){live[i].position.copy(p[i].p);live[i].quaternion.copy(p[i].q);live[i].scale.copy(p[i].s)}};
   let closed=false;
@@ -302,10 +303,15 @@ export function createMascot(scene,camera,story,kind,lookup,centers,dxs,dzs){
      if(downName){pose=sample(downName,u*actions[downName].getClip().duration);pose=blend(end,pose,smooth(clamp(u/.22,0,1)));pose=blend(pose,initial,smooth(clamp((u-.76)/.24,0,1)))}
      else pose=blend(end,initial,smooth(u));
      standing=1-smooth(u);
+    }else if(stage==='flip'){
+     pose=sample(flipClip.name,u*flipClip.duration);pose=blend(hookEnd,pose,smooth(clamp(u/.13,0,1)));standing=1;
     }else{pose=sample('HookNotice',t);standing=1}
-    apply(pose);actor.position.copy(initialPosition);actor.position.y=lerp(initialPosition.y,supportY,standing);actor.rotation.y=lerp(initialYaw,0,standing);
+    apply(pose);actor.position.copy(initialPosition);actor.position.y=lerp(initialPosition.y,supportY,standing);actor.rotation.set(0,lerp(initialYaw,0,standing),0);
+    let leap=0;
+    if(stage==='flip'){const f=flipTransform(actor,initialPosition.clone().setY(supportY),scale,u);leap=f.lift/.29}
+    shadow.scale.copy(initialShadowScale).multiplyScalar(1-.22*leap);
     actor.visible=true;shadow.visible=true;foreground=initialForeground||standing>.06;
-    model.traverse(o=>{if(o.isMesh)o.layers.set(foreground?1:0)});shadow.layers.set(foreground?1:0);shadowMat.opacity=lerp(initialShadow,.85,standing);
+    model.traverse(o=>{if(o.isMesh)o.layers.set(foreground?1:0)});shadow.layers.set(foreground?1:0);shadowMat.opacity=lerp(initialShadow,.85,standing)*(1-.46*leap);
     actor.updateMatrixWorld(true);
     story.dataset.mascotState='HookNotice';story.dataset.mascotHookPhase=stage;story.dataset.mascotHookWorldX=initialPosition.x.toFixed(5);
     story.dataset.mascotHookWorldZ=initialPosition.z.toFixed(5);
@@ -315,7 +321,7 @@ export function createMascot(scene,camera,story,kind,lookup,centers,dxs,dzs){
    anchorWorld(){return initialPosition.clone().setY(supportY)},
    bodyScale(){return scale},
    valid(){return !closed&&!dead&&usingGPU&&ready&&hookSession===session},
-   end(){if(closed)return;closed=true;sampleMixer.stopAllAction();apply(initial);actor.position.copy(initialPosition);actor.rotation.y=initialYaw;foreground=initialForeground;shadowMat.opacity=initialShadow;model.traverse(o=>{if(o.isMesh)o.layers.set(foreground?1:0)});shadow.layers.set(foreground?1:0);actor.updateMatrixWorld(true);hookSession=null;delete story.dataset.mascotHookPhase;delete story.dataset.mascotHookWorldX;delete story.dataset.mascotHookWorldZ;lastInput=now}
+   end(){if(closed)return;closed=true;sampleMixer.stopAllAction();apply(initial);actor.position.copy(initialPosition);actor.quaternion.copy(initialRotation);foreground=initialForeground;shadowMat.opacity=initialShadow;shadow.scale.copy(initialShadowScale);model.traverse(o=>{if(o.isMesh)o.layers.set(foreground?1:0)});shadow.layers.set(foreground?1:0);actor.updateMatrixWorld(true);hookSession=null;delete story.dataset.mascotHookPhase;delete story.dataset.mascotHookWorldX;delete story.dataset.mascotHookWorldZ;lastInput=now}
   };
   hookSession=session;return session;
  }

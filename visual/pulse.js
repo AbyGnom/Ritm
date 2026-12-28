@@ -176,6 +176,14 @@ function setup(){
   camera.aspect=w/h;camera.updateProjectionMatrix();driver.resize(w,h,Math.min(2,devicePixelRatio||1));dirty=true;request();
  }
  function request(){if(!raf&&!dead&&!document.hidden&&!hookDriving)raf=requestAnimationFrame(frame)}
+ function railClearance(){
+  const bottom=window.innerWidth<=650?(document.querySelector('.mobile-nav')?.offsetHeight||60):0;
+  const vv=window.visualViewport,layoutH=document.documentElement.clientHeight||window.innerHeight;
+  const actualH=Math.min(window.innerHeight,layoutH,vv?.height||layoutH),gap=Math.max(0,layoutH-actualH-(vv?.offsetTop||0));
+  const footer=document.querySelector('body[data-view=home] .footer')?.getBoundingClientRect();
+  const overlap=footer?Math.max(0,actualH-bottom-footer.top):0;
+  railNav.style.bottom=(bottom+gap+12+overlap)+'px';
+ }
  function measure(){
   const header=document.querySelector('.topbar')?.offsetHeight||80;
   const bottom=window.innerWidth<=650?(document.querySelector('.mobile-nav')?.offsetHeight||60):0;
@@ -183,7 +191,7 @@ function setup(){
   const layoutH=document.documentElement.clientHeight||window.innerHeight;
   const actualH=Math.min(window.innerHeight,layoutH,vv?.height||layoutH);
   const gap=Math.max(0,layoutH-actualH-(vv?.offsetTop||0));
-  railNav.style.bottom=(bottom+gap+12)+'px';
+  railClearance();
   const height=Math.max(1,Math.floor(actualH-header-bottom));
   const size=height+'px';
   if(story.style.getPropertyValue('--scene-height')!==size)story.style.setProperty('--scene-height',size);
@@ -348,7 +356,7 @@ function setup(){
  }
  function invalidate(){dirty=true;request()}
  story.addEventListener('ritm:mascot-ready',invalidate);document.addEventListener('ritm:mascot-asset',invalidate);
- function scroll(){invalidate()}
+ function scroll(){railClearance();invalidate()}
  function visibility(){lastStamp=0;invalidate()}
  function modeChange(){pulses.length=0;if(!isMotion()){compute();jump(Math.round(target),false)}for(const send of sends)send.disabled=!isMotion();invalidate()}
  const resize=new ResizeObserver(fit);resize.observe(stage);
@@ -366,13 +374,13 @@ function setup(){
   const screen=p=>{camera.updateMatrixWorld(true);const q=p.clone().project(camera),r=canvas.getBoundingClientRect();return {x:r.left+(q.x+1)*r.width*.5,y:r.top+(1-q.y)*r.height*.5}};
   function metrics(){const a=token.anchorWorld(),p=screen(a),top=screen(a.clone().add(new T.Vector3(0,token.bodyScale(),0)));return {x:p.x,feet:p.y,bodySize:Math.abs(p.y-top.y)}}
   const initial=metrics();if(initial.x<15||initial.x>innerWidth-15||initial.feet<40||initial.feet>innerHeight+30){token.end();return null}
-  hookDriving=true;cancelAnimationFrame(raf);raf=0;let previous=performance.now();const initialScroll=window.scrollY;
+  hookDriving=true;cancelAnimationFrame(raf);raf=0;let previous=performance.now(),lastMesh=0;const initialScroll=window.scrollY;
   return {prep:token.prep,recover:token.recover,kind:token.kind,metrics,
    sample(stageName,t,u){
     if(!token.valid()||dead||Math.abs(window.scrollY-initialScroll)>24)return null;
     const time=performance.now(),dt=Math.min(.09,(time-previous)/1000);previous=time;
     if(isMotion())clock+=dt;
-    view();update3D();token.sample(stageName,t,u);
+    view();if(!lastMesh||time-lastMesh>80){update3D();lastMesh=time}token.sample(stageName,t,u);
     driver.render(meshes,energy,document.documentElement.dataset.theme==='dark',mascot.isForeground());mascot.box(w,h);projectCenters();
     return screen(token.palmWorld())
    },

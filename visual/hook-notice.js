@@ -4,6 +4,7 @@ import {clone} from 'three/addons/utils/SkeletonUtils.js';
 import hookBytes from './hook.glb';
 import linkBytes from './link.glb';
 import {loadAsset} from './mascot.js';
+import {flipClip,flipTransform,quickHookTime,HOOK_START,HOOK_END,HOOK_SECONDS,FLIP_SECONDS} from './hook-flip.js';
 
 const clamp=(x,a=0,b=1)=>Math.max(a,Math.min(b,x));
 const ease=x=>{x=clamp(x);return x*x*(3-2*x)};
@@ -11,16 +12,7 @@ const mix=(a,b,t)=>a+(b-a)*t;
 const span=(t,a,b)=>clamp((t-a)/(b-a));
 const vec=(x=0,y=0,z=0)=>new T.Vector3(x,y,z);
 const Z=vec(0,0,1),Y=vec(0,1,0);
-const duration=3.85;
-// The first two head turns each reach a readable pose, pause, then return.
-// The model clip stays unchanged; only the notification timeline is retimed.
-const lookKeys=[[0,0],[.44,.25],[.67,.25],[1.13,.47],[1.36,.47],[1.72,.65]];
-const lookExtra=lookKeys.at(-1)[0]-.65,gestureDuration=duration+lookExtra;
-export function gestureTime(t){
- if(t>=lookKeys.at(-1)[0])return clamp(t-lookExtra,0,duration);
- for(let i=1;i<lookKeys.length;i++){const [a,x]=lookKeys[i-1],[b,y]=lookKeys[i];if(t<=b)return mix(x,y,span(t,a,b))}
- return 0
-}
+const duration=HOOK_END;
 const timing={draw:.78,cast:1.41,catch:1.69,pull:1.76,settle:2.24,release:2.33,recover:2.64,stow:2.87};
 const special=new Set(['meeting.created','vote.received','meeting.confirmed','vote.saved','hook.preview']);
 let assetsPromise,assets=null,failed=false,stage=null,stageTimer=0;
@@ -55,7 +47,7 @@ export function makeStage(){
  scene.add(new T.HemisphereLight(0xe6e5d7,0x535046,1.05));
  const actor=new T.Group(),model=clone(assets.boss.scene);actor.add(model);scene.add(actor);
  model.traverse(o=>{if(o.isMesh){o.frustumCulled=false;o.material=o.material.clone();o.material.envMapIntensity=.2;o.material.roughness=Math.max(.92,o.material.roughness);if('specularIntensity'in o.material)o.material.specularIntensity=.32;o.material.onBeforeCompile=shader=>{shader.fragmentShader=shader.fragmentShader.replace('#include <lights_fragment_end>','#include <lights_fragment_end>\nreflectedLight.directDiffuse *= 0.73; reflectedLight.indirectDiffuse *= 0.65; reflectedLight.directSpecular *= 0.42; reflectedLight.indirectSpecular *= 0.38;')};o.material.customProgramCacheKey=()=> 'ritm-notice-soft-boss'}});
- const mixer=new T.AnimationMixer(model),action=mixer.clipAction(assets.clip);action.setLoop(T.LoopOnce,1);action.clampWhenFinished=true;
+ const mixer=new T.AnimationMixer(model),action=mixer.clipAction(assets.clip),flipAction=mixer.clipAction(flipClip);for(const a of [action,flipAction]){a.setLoop(T.LoopOnce,1);a.clampWhenFinished=true}
  const hand=model.getObjectByName('handR'),knuckle=model.getObjectByName('middle1R'),index=model.getObjectByName('index1R');
  if(!hand||!knuckle)throw Error('Missing grip bones');
  const hook=assets.hook.scene.clone(true);scene.add(hook);hook.traverse(o=>{if(o.isMesh){o.material=o.material.clone();o.material.envMapIntensity=.65;o.material.roughness=Math.max(.58,o.material.roughness)}});
@@ -73,7 +65,7 @@ export function makeStage(){
   camera.left=left;camera.right=right;camera.bottom=-bottom;camera.updateProjectionMatrix()
  }
  function dispose(){mixer.stopAllAction();model.traverse(o=>{if(o.isMesh)o.material.dispose()});hook.traverse(o=>{if(o.isMesh)o.material.dispose()});linkMaterial.dispose();chain.dispose();shadow.material.dispose();shadowTex.dispose();env.dispose();renderer.dispose();renderer.forceContextLoss();canvas.remove()}
- return {canvas,scene,camera,renderer,actor,model,mixer,action,hand,knuckle,index,hook,chain,shadow,resize,dispose,get lost(){return lost}};
+ return {canvas,scene,camera,renderer,actor,model,mixer,action,flipAction,hand,knuckle,index,hook,chain,shadow,resize,dispose,get lost(){return lost}};
 }
 const tempObj=new T.Object3D();
 const palm=vec(),socket=vec(),tip=vec(-.704,-.515,-.065),grip=vec(-.155,0,0);
@@ -101,28 +93,33 @@ export function poseAt(s,t,w,h,rect,homeRig=null){
  const mirror=!!actual&&anchorX>x-bodySize*.17;
  return {bodySize,x,feet,w,h,mobile,home,anchorX,mirror,live:!!actual};
 }
-export function timeline(s,t,layout,rect,element,livePalm=null,phaseName='gesture',realTime=0){
+export function timeline(s,t,layout,rect,element,livePalm=null,phaseName='gesture',realTime=0,phaseU=0){
  const {bodySize,x,feet,w,mobile,home,anchorX,mirror,live}=layout;
- const {actor,action,mixer,model,hook,chain,shadow}=s;
- const fadeIn=ease(t/.18),fadeOut=1-ease((t-3.57)/.28);
+ const {actor,action,flipAction,mixer,model,hook,chain,shadow}=s;
+ const fadeIn=ease(realTime/.14),fadeOut=phaseName==='flip'?1-ease(span(phaseU,.91,1)):1;
  s.canvas.style.opacity=String(live?1:Math.min(fadeIn,fadeOut));
  actor.visible=shadow.visible=!live;
  if(live){
   if(!livePalm)throw Error('Live actor is unavailable');
   palm.set(livePalm.x,-livePalm.y,24);
  }else{
-  actor.position.set(x+25*(1-fadeIn)+24*(1-fadeOut),-feet-4*(1-fadeIn),0);
-  actor.scale.setScalar(bodySize);actor.rotation.y=mobile?.10:.08;
-  action.time=clamp(t,0,action.getClip().duration-.001);mixer.update(0);actor.updateMatrixWorld(true);
-  shadow.position.set(actor.position.x,actor.position.y+2,-12);shadow.scale.set(bodySize*.61,bodySize*.105,1);
+  const ground=vec(x+16*(1-fadeIn),-feet,0);
+  actor.position.copy(ground);actor.scale.setScalar(bodySize);actor.rotation.set(0,mobile?.10:.08,0);
+  const isFlip=phaseName==='flip',weight=isFlip?ease(span(phaseU,0,.13)):0;
+  action.time=clamp(t,0,action.getClip().duration-.001);action.setEffectiveWeight(1-weight);
+  flipAction.time=Math.min(flipClip.duration-.001,phaseU*flipClip.duration);flipAction.setEffectiveWeight(weight);mixer.update(0);
+  let leap=0;if(isFlip){const f=flipTransform(actor,ground,bodySize,phaseU);leap=f.lift/.29}
+  actor.updateMatrixWorld(true);
+  shadow.position.set(ground.x,ground.y+2,-12);shadow.scale.set(bodySize*.61*(1-.22*leap),bodySize*.105*(1-.22*leap),1);shadow.material.opacity=.9*(1-.46*leap);
   palm.copy(handPoint(s))
  }
  const size=bodySize*.46;
  const hiddenOffset=-(rect.bottom+21);
  const pullP=ease(span(t,timing.pull,timing.settle));
  // Card and tip share the same displacement until disengagement.
- const cardOffset=t<timing.pull?hiddenOffset:t<timing.settle?mix(hiddenOffset,0,pullP)+6*Math.sin(Math.PI*ease(span(t,2.07,timing.settle))):0;
- element.style.transform='translate3d(0,'+cardOffset.toFixed(2)+'px,0)';
+ const nominal=t<timing.pull?hiddenOffset:t<timing.settle?mix(hiddenOffset,0,pullP)+6*Math.sin(Math.PI*ease(span(t,2.07,timing.settle))):0;
+ element.style.transform='translate3d(0,'+nominal.toFixed(2)+'px,0)';
+ const cardOffset=element.getBoundingClientRect().bottom-rect.bottom;
  const attach=vec(anchorX,-(rect.bottom+cardOffset)+2,42);
  const angleHeld=t<1.17?mix(Math.PI,2*Math.PI-1.15,ease(span(t,.94,1.17))):mix(-1.15,-Math.PI/2,ease(span(t,1.17,timing.cast)));
  const rotation=angle=>{const q=new T.Quaternion().setFromAxisAngle(Z,mirror?-angle:angle);if(mirror)q.multiply(new T.Quaternion().setFromAxisAngle(Y,Math.PI));return q};
@@ -145,13 +142,13 @@ export function timeline(s,t,layout,rect,element,livePalm=null,phaseName='gestur
  hook.scale.setScalar(size);hook.quaternion.copy(propQ);hook.position.copy(propPos);
  socket.copy(propPos);
  if(hook.visible){const heldNow=t<timing.cast||t>=timing.recover;chainAlong(chain,socket,palm,Math.max(8,bodySize*.065),heldNow?.85:slack,t,heldNow)}else chain.count=0;
- s.canvas.dataset.origin=live?'scene-actor':'overlay-actor';s.canvas.dataset.realTime=realTime.toFixed(3);s.canvas.dataset.phase=phaseName!=='gesture'?phaseName:t<timing.draw?'look':t<timing.cast?'draw':t<timing.catch?'cast':t<timing.release?'pull':t<timing.recover?'release':t<timing.stow?'stow':'belly';
+ s.canvas.dataset.origin=live?'scene-actor':'overlay-actor';s.canvas.dataset.realTime=realTime.toFixed(3);s.canvas.dataset.phase=phaseName!=='gesture'?phaseName:t<timing.cast?'draw':t<timing.catch?'cast':t<timing.release?'pull':t<timing.recover?'release':'stow';
  s.canvas.dataset.time=t.toFixed(3);
  s.canvas.dataset.links=String(chain.count);
  s.canvas.dataset.cardOffset=cardOffset.toFixed(2);
  s.canvas.dataset.grip=palm.toArray().map(n=>n.toFixed(1)).join(',');
  s.canvas.dataset.socket=socket.toArray().map(n=>n.toFixed(1)).join(',');
- s.renderer.render(s.scene,s.camera);
+ if(live&&!hook.visible&&!chain.count){s.canvas.style.visibility='hidden'}else{s.canvas.style.visibility='';s.renderer.render(s.scene,s.camera)}
 }
 async function entrance({element,detail,getRect,playDefault,signal}){
  const preview=detail.type==='hook.preview';
@@ -184,29 +181,54 @@ async function entrance({element,detail,getRect,playDefault,signal}){
  if(signal.aborted){homeRig?.end();element.style.visibility='';return}
  const layout=poseAt(s,0,w,h,rect,homeRig);
  if(layout.bodySize<(homeRig?55:105)||h<rect.bottom+125){homeRig?.end();releaseLater();return fallback('Мало места для 3D-сцены. Увеличьте высоту окна.')}
- const prep=homeRig?.prep||0,recover=homeRig?.recover||0,total=prep+gestureDuration+recover;
- s.resize(w,h,layout,rect);s.action.reset().play();s.action.paused=true;
+ const prep=homeRig?Math.min(homeRig.prep,.58):0,recover=homeRig?Math.min(homeRig.recover,.58):0,total=prep+HOOK_SECONDS+FLIP_SECONDS+recover;
+ s.resize(w,h,layout,rect);s.action.reset().play();s.action.paused=true;s.action.setEffectiveWeight(1);s.flipAction.reset().play();s.flipAction.paused=true;s.flipAction.setEffectiveWeight(0);
  element.style.transform='translate3d(0,'+(-(rect.bottom+21))+'px,0)';element.style.visibility='';
  document.body.append(s.canvas);element.dataset.hookMode='webgl';document.documentElement.dataset.hookNotice='active';window.RitmVisual?.theme();s.canvas.style.opacity='0';
- let raf=0,ended=false,started=0,last=0,elapsed=0;
+ let raf=0,ended=false,started=0,cardAnimation=null,flipStarted=0,flipElapsed=0,returnStarted=0,returnElapsed=0,last=0;
  await new Promise(resolve=>{
   function finish(){
    if(ended)return;ended=true;cancelAnimationFrame(raf);signal.removeEventListener('abort',finish);
    document.removeEventListener('ritm:motion',mode);window.removeEventListener('resize',finish);document.removeEventListener('visibilitychange',hidden);document.removeEventListener('ritm:render',finish);
-   element.style.transform='';element.style.visibility='';s.canvas.remove();s.action.stop();homeRig?.end();delete document.documentElement.dataset.hookNotice;window.RitmVisual?.theme();releaseLater();
+   cardAnimation?.cancel();element.style.transform='';element.style.visibility='';s.canvas.remove();s.action.stop();s.flipAction.stop();homeRig?.end();delete document.documentElement.dataset.hookNotice;window.RitmVisual?.theme();releaseLater();
    resolve();
   }
   function mode(){if(window.RitmMotion?.enabled()===false)finish()}
   function hidden(){if(document.hidden)finish()}
   function tick(now){
    if(signal.aborted||s.lost){if(s.lost)diagnosis('3D-сцена прервалась: потерян WebGL2-контекст.');finish();return}
-   if(!started){started=now;last=now}
-   elapsed+=Math.min(.13,(now-last)/1000);last=now;
-   const real=Math.min(total,elapsed),gestureClock=clamp(real-prep,0,gestureDuration),t=gestureTime(gestureClock);
-   const phaseName=real<prep?'prepare':real>prep+gestureDuration?'return':'gesture',u=phaseName==='prepare'?real/prep:phaseName==='return'?(real-prep-gestureDuration)/recover:0;
-   if(now-started>(preview?30000:18000)){if(preview){const m=element.querySelector('.notice-meta');if(m)m.textContent='3D слишком медленная: проверьте аппаратное ускорение.';element.dataset.hookMode='interrupted'}finish();return}
-   try{const livePalm=homeRig?.sample(phaseName,t,u);if(homeRig&&!livePalm){finish();return}timeline(s,t,layout,rect,element,livePalm,phaseName,real)}catch(e){console.warn('Hook animation interrupted',e);diagnosis('3D-сцена прервалась. Повторите тест.');finish();return}
-   if(real>=total){finish();return}
+   if(!started){
+    started=now;last=now;
+    // The card itself is compositor-driven. Even if a 3D frame is slow,
+    // the notification is readable on schedule instead of waiting for a flip.
+    const delay=prep+.61,settle=prep+.94,offset=-(rect.bottom+21);
+    cardAnimation=element.animate([
+     {transform:'translate3d(0,'+offset+'px,0)',offset:0},
+     {transform:'translate3d(0,'+offset+'px,0)',offset:delay/settle,easing:'cubic-bezier(.42,0,.58,1)'},
+     {transform:'translate3d(0,4px,0)',offset:(settle-.055)/settle,easing:'ease-out'},
+     {transform:'translate3d(0,0,0)',offset:1}
+    ],{duration:settle*1000,fill:'both'});
+   }
+   const wall=(now-started)/1000,flipStart=prep+HOOK_SECONDS;
+   let real,phaseName,u,t;
+   if(wall<flipStart){real=wall;t=quickHookTime(clamp(real-prep,0,HOOK_SECONDS));phaseName=real<prep?'prepare':'gesture';u=phaseName==='prepare'?real/prep:0}
+   else{
+    // After the card has landed, give the trick enough rendered poses to
+    // be legible even on a slower GPU. This no longer delays the notice.
+    if(!flipStarted){flipStarted=now;flipElapsed=0;last=now}
+    if(flipElapsed<FLIP_SECONDS){
+     flipElapsed=Math.min(FLIP_SECONDS,flipElapsed+Math.min(.10,(now-last)/1000));
+     real=flipStart+flipElapsed;phaseName='flip';u=flipElapsed/FLIP_SECONDS;t=HOOK_END;
+    }else{
+     if(!returnStarted){returnStarted=now;returnElapsed=0;last=now}
+     returnElapsed=Math.min(recover,returnElapsed+Math.min(.12,(now-last)/1000));
+     real=flipStart+FLIP_SECONDS+returnElapsed;phaseName=recover?'return':'flip';u=recover?returnElapsed/recover:1;t=HOOK_END;
+    }
+   }
+   last=now;s.canvas.dataset.wallTime=wall.toFixed(3);
+
+   try{const livePalm=homeRig?.sample(phaseName,t,u);if(homeRig&&!livePalm){finish();return}timeline(s,t,layout,rect,element,livePalm,phaseName,real,u)}catch(e){console.warn('Hook animation interrupted',e);diagnosis('3D-сцена прервалась. Повторите тест.');finish();return}
+   if(real>=total||wall>12){finish();return}
    raf=requestAnimationFrame(tick);
   }
   signal.addEventListener('abort',finish,{once:true});window.addEventListener('resize',finish,{once:true});document.addEventListener('ritm:motion',mode);document.addEventListener('visibilitychange',hidden);if(homeRig)document.addEventListener('ritm:render',finish,{once:true});

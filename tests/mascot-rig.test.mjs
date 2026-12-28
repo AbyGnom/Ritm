@@ -47,7 +47,12 @@ function verifyHook(){
  for(const [phase,t,u] of [['prepare',0,0],['prepare',0,.5],['prepare',0,1],['gesture',.25,0],['gesture',.47,0],['gesture',1.8,0],['gesture',3.84,0],['return',3.85,.5],['return',3.85,1]]){
   assert(perf.sample(phase,t,u));assert.equal(body.position.x,initial.x);assert.equal(body.position.z,initial.z);assert(perf.palmWorld().toArray().every(Number.isFinite));
  }
- perf.end();assert(!perf.valid());assert(body.position.distanceTo(initial)<1e-8);assert.equal(body.rotation.y,oldYaw);
+ for(let j=0;j<=24;j++){
+  const u=j/24;assert(perf.sample('flip',2.87,u));assert.equal(body.position.x,initial.x);
+  assert(body.position.toArray().every(Number.isFinite));assert(body.quaternion.toArray().every(Number.isFinite));
+  assert.equal(perf.anchorWorld().x,initial.x);assert.equal(perf.anchorWorld().z,initial.z);
+ }
+ perf.end();assert(!perf.valid());assert(body.position.distanceTo(initial)<1e-8);assert(Math.abs(body.rotation.y-oldYaw)<1e-8);
  mesh.skeleton.bones.forEach((b,i)=>assert(Math.abs(Math.abs(b.quaternion.dot(original[i]))-1)<1e-5));
 }
 
