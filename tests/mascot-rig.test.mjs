@@ -40,15 +40,26 @@ const fps=60,run=(p,n)=>{for(let i=0;i<n;i++){
 }};
 function slide(from,to){for(let i=0;i<65;i++)run(from+(to-from)*i/65,1);run(to,420)}
 function state(...names){assert(names.includes(story.dataset.mascotState),JSON.stringify(story.dataset))}
-run(0,20);state('Sit');
+function verifyHook(){
+ const initial=body.position.clone(),oldYaw=body.rotation.y;
+ const original=mesh.skeleton.bones.map(b=>b.quaternion.clone());
+ const perf=actor.beginHook();assert(perf&&perf.valid());
+ for(const [phase,t,u] of [['prepare',0,0],['prepare',0,.5],['prepare',0,1],['gesture',.25,0],['gesture',.47,0],['gesture',1.8,0],['gesture',3.84,0],['return',3.85,.5],['return',3.85,1]]){
+  assert(perf.sample(phase,t,u));assert.equal(body.position.x,initial.x);assert.equal(body.position.z,initial.z);assert(perf.palmWorld().toArray().every(Number.isFinite));
+ }
+ perf.end();assert(!perf.valid());assert(body.position.distanceTo(initial)<1e-8);assert.equal(body.rotation.y,oldYaw);
+ mesh.skeleton.bones.forEach((b,i)=>assert(Math.abs(Math.abs(b.quaternion.dot(original[i]))-1)<1e-5));
+}
+
+run(0,20);state('Sit');verifyHook();
 const firstBody=body.position.clone();
 actor.click(true);run(0,30);state('SitWave');
-slide(0,1);state('Lean','LeanWave');assert.equal(story.dataset.mascotContact,'lean');assert.equal(scene.children.length,2);
+slide(0,1);state('Lean','LeanWave');verifyHook();assert.equal(story.dataset.mascotContact,'lean');assert.equal(scene.children.length,2);
 console.log('Lean bone',mesh.skeleton.bones.filter(b=>/hand/i.test(b.name)).map(b=>[b.name,b.getWorldPosition(new T.Vector3()).toArray()]));
 actor.click(true);run(1,30);state('LeanWave');
-slide(1,2);state('Sit','SitWave','SitBelly');
+slide(1,2);state('Sit','SitWave','SitBelly');verifyHook();
 actor.click(true);run(2,30);state('SitWave','SitBelly');
-slide(2,3);state('Idle','Celebrate','LookAround','RubBelly');
+slide(2,3);state('Idle','Celebrate','LookAround','RubBelly');verifyHook();
 slide(3,0);state('Sit','SitBelly','SitWave');
 assert(Math.abs(body.position.x-firstBody.x)<.015);
 // Rapid reversing navigation, then a confirmed stop, cannot strand the actor in an unfinished transition.

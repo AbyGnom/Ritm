@@ -161,7 +161,7 @@ function setup(){
  const pulses=[],energy=new Float32Array(R),projected=new Float32Array(R*2);
  const dxs=new Float32Array(R),dzs=new Float32Array(R),scales=new Float32Array(R);
  const mascot=createMascot(scene,camera,story,driver.kind,lookupAt,centers,dxs,dzs);
- let scrollEnergy=0,previousProgress=0,canvasTop=0,contactHold=0;
+ let scrollEnergy=0,previousProgress=0,canvasTop=0,contactHold=0,hookDriving=false;
  function isMotion(){return window.RitmMotion?.enabled()!==false}
  function fit(){
   measure();w=stage.clientWidth;const sh=stage.clientHeight;if(!w||!sh)return;
@@ -175,7 +175,7 @@ function setup(){
   h=sh-canvasTop;ratio=Math.min(1.7,devicePixelRatio||1);backup.style.top=canvasTop+'px';backup.style.height=h+'px';backup.width=Math.round(w*ratio);backup.height=Math.round(h*ratio);backupCtx?.setTransform(ratio,0,0,ratio,0,0);story.dataset.canvasTop=String(canvasTop);story.dataset.canvasHeight=String(h);
   camera.aspect=w/h;camera.updateProjectionMatrix();driver.resize(w,h,Math.min(2,devicePixelRatio||1));dirty=true;request();
  }
- function request(){if(!raf&&!dead&&!document.hidden)raf=requestAnimationFrame(frame)}
+ function request(){if(!raf&&!dead&&!document.hidden&&!hookDriving)raf=requestAnimationFrame(frame)}
  function measure(){
   const header=document.querySelector('.topbar')?.offsetHeight||80;
   const bottom=window.innerWidth<=650?(document.querySelector('.mobile-nav')?.offsetHeight||60):0;
@@ -321,7 +321,7 @@ function setup(){
   const i=hit(e);if(i>=0)trigger(i)}
  function keyboardSend(){trigger(-1)}
  function frame(stamp){
-  raf=0;if(dead||!visible||document.hidden)return;
+  raf=0;if(dead||!visible||document.hidden||hookDriving)return;
   const delta=lastStamp?Math.min(80,stamp-lastStamp):16;lastStamp=stamp;
   compute();const on=isMotion();if(on)clock+=delta/1000;
   current=on?lerp(current,target,1-Math.exp(-delta/88)):target;
@@ -359,13 +359,33 @@ function setup(){
  function contextLost(e){e.preventDefault();if(dead||driver.kind.startsWith('software'))return;const replacement=canvas.cloneNode(false);canvas.replaceWith(replacement);canvas=replacement;driver.dispose();driver=rendererCPU(canvas);backupCtx?.clearRect(0,0,w,h);mascot.contextLost();story.dataset.renderer=driver.kind;fit()}
  canvas.addEventListener('webglcontextlost',contextLost);
  if(isMotion())try{animate(contents[0],{opacity:[.4,1],transform:['translateX(12px)','translateX(0px)']},{duration:.8,ease:'easeOut'})}catch{}
- active={theme:invalidate,destroy(){
+ // The hook controls the same scene during its performance. Draw the body
+ // and project the actual palm in the same frame so the chain cannot lag.
+ function beginHook(){
+  if(dead||!visible||hookDriving)return null;const token=mascot.beginHook();if(!token)return null;
+  const screen=p=>{camera.updateMatrixWorld(true);const q=p.clone().project(camera),r=canvas.getBoundingClientRect();return {x:r.left+(q.x+1)*r.width*.5,y:r.top+(1-q.y)*r.height*.5}};
+  function metrics(){const a=token.anchorWorld(),p=screen(a),top=screen(a.clone().add(new T.Vector3(0,token.bodyScale(),0)));return {x:p.x,feet:p.y,bodySize:Math.abs(p.y-top.y)}}
+  const initial=metrics();if(initial.x<15||initial.x>innerWidth-15||initial.feet<40||initial.feet>innerHeight+30){token.end();return null}
+  hookDriving=true;cancelAnimationFrame(raf);raf=0;let previous=performance.now();const initialScroll=window.scrollY;
+  return {prep:token.prep,recover:token.recover,kind:token.kind,metrics,
+   sample(stageName,t,u){
+    if(!token.valid()||dead||Math.abs(window.scrollY-initialScroll)>24)return null;
+    const time=performance.now(),dt=Math.min(.09,(time-previous)/1000);previous=time;
+    if(isMotion())clock+=dt;
+    view();update3D();token.sample(stageName,t,u);
+    driver.render(meshes,energy,document.documentElement.dataset.theme==='dark',mascot.isForeground());mascot.box(w,h);projectCenters();
+    return screen(token.palmWorld())
+   },
+   end(){token.end();hookDriving=false;lastStamp=0;invalidate()}
+  }
+ }
+ active={theme:invalidate,beginHook,destroy(){
   dead=true;cancelAnimationFrame(raf);resize.disconnect();inview.disconnect();window.removeEventListener('scroll',scroll);window.removeEventListener('pointermove',move);window.removeEventListener('pointerdown',click);document.removeEventListener('visibilitychange',visibility);document.removeEventListener('ritm:motion',modeChange);
   for(const send of sends){send.removeEventListener('click',keyboardSend);clearTimeout(send._timeout)}for(const go of rail)go.removeEventListener('click',jumpClick);window.removeEventListener('keydown',keyNavigate);window.removeEventListener('resize',fit);window.visualViewport?.removeEventListener('resize',fit);track.removeEventListener('focusin',focusChapter);story.removeEventListener('wheel',horizontalWheel);canvas.removeEventListener('webglcontextlost',contextLost);
   story.removeEventListener('ritm:mascot-ready',invalidate);document.removeEventListener('ritm:mascot-asset',invalidate);backup.remove();mascot.destroy();for(const p of meshes){p.mesh.geometry.dispose();p.mesh.material.dispose()}driver.dispose();
  }};
  fit();document.fonts?.ready.then(()=>{if(!dead)fit()})
 }
-document.addEventListener('ritm:render',setup);window.RitmVisual={theme(){active?.theme()},replay(){window.scrollTo({top:0,behavior:'smooth'})}};setup();
+document.addEventListener('ritm:render',setup);window.RitmVisual={theme(){active?.theme()},beginHook(){return active?.beginHook()},replay(){window.scrollTo({top:0,behavior:'smooth'})}};setup();
 
 setupHookNotices();

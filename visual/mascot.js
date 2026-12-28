@@ -48,7 +48,7 @@ export function createMascot(scene,camera,story,kind,lookup,centers,dxs,dzs){
  const shadowTex=new T.CanvasTexture(shadowCanvas),shadowMat=new T.SpriteMaterial({map:shadowTex,transparent:true,opacity:.85,depthWrite:false,toneMapped:false});
  const shadow=new T.Sprite(shadowMat);scene.add(shadow);shadow.visible=false;
  let model,mixer,actions={},weights={},joints=null,foreground=false,transition=null,dead=false,failed=false,ready=false,usingGPU=kind.startsWith('webgl'),current='Idle',prev='Idle',elapsed=0,prevElapsed=0,fade=1,now=0,lastInput=0,chapter=0,cycle=0,extraUntil=0,extra='',pending='',settled=0,clicks=0,rect=null,scale=2.64,first=true,lastOn=true,walkDir=1,prevDir=1,lastRate=1,prevRate=1,wasWalking=false,route=null,x=0,supportY=-1.417,supportZ=0,poseKind='stand',phase='station',lastProgress=0;
- const floor=new T.Vector3();
+ const floor=new T.Vector3();let hookSession=null;
  const seatActions=new Set(['Sit','SitWave','SitBelly']);
  const leanActions=new Set(['Lean','LeanWave']);
  const typeFor=i=>i===0||i===2?'seat':i===1?'lean':'stand';
@@ -161,6 +161,7 @@ export function createMascot(scene,camera,story,kind,lookup,centers,dxs,dzs){
   else{phase='station';startGesture('Celebrate')}
  }
  function update(progress,target,dt,on,mobile){
+  if(hookSession)return;
   dt=clamp(dt,0,.1);now+=dt;
   const halfH=Math.tan(camera.fov*Math.PI/360)*camera.position.z,halfW=halfH*camera.aspect;
   scale=Math.min(mobile?2.30:2.72,halfH*1.04,halfW*.80);
@@ -257,11 +258,68 @@ export function createMascot(scene,camera,story,kind,lookup,centers,dxs,dzs){
   if(fade<1)drawFrame(ctx,prev,prevElapsed,r,1-fade,prevDir);drawFrame(ctx,current,elapsed,r,fade,walkDir)
  }
  function click(on){
-  if(!on)return false;clicks++;lastInput=now;
+  if(hookSession||!on)return false;clicks++;lastInput=now;
   pending='greet';return true
  }
  function hit(x,y){return !!rect&&x>rect.x+rect.width*.12&&x<rect.x+rect.width*.88&&y>rect.y+rect.height*.07&&y<rect.y+rect.height*.94}
- return {update,box,renderCPU,click,hit,isForeground(){return foreground},position:actor.position,contextLost(){usingGPU=false;actor.visible=shadow.visible=false;story.dataset.mascotRenderer='blender-frame-atlas'},destroy(){dead=true;scene.remove(actor,shadow);shadowTex.dispose();shadowMat.dispose();mixer?.stopAllAction();model?.traverse(o=>{if(o.isMesh)o.material.dispose()})}}
+ // A notification uses the actual existing character, not a second character
+ // moved to the center of the page. A private sampling rig leaves the locomotion
+ // mixer and its current clip/time untouched, including a half-finished walk.
+ function beginHook(){
+  if(hookSession||dead||!usingGPU||!ready||!actor.visible||!actions.HookNotice)return null;
+  const live=[],reference=clone(model),sampled=new Map();
+  model.traverse(o=>{if(o.isBone)live.push(o)});reference.traverse(o=>{if(o.isBone)sampled.set(o.name,o)});
+  if(live.some(b=>!sampled.has(b.name)))return null;
+  const sampleMixer=new T.AnimationMixer(reference),sampleActions=new Map();
+  const snapshot=()=>live.map(b=>({p:b.position.clone(),q:b.quaternion.clone(),s:b.scale.clone()}));
+  const initial=snapshot(),initialPosition=actor.position.clone(),initialYaw=actor.rotation.y,initialForeground=foreground,initialShadow=shadowMat.opacity;
+  const initialKind=poseKind==='seat'&&(seatActions.has(current)||current==='SitDown'||current==='StandUp')?'seat':poseKind==='lean'?'lean':'stand';
+  const upName=initialKind==='seat'?'StandUp':initialKind==='lean'?'LeanOut':null;
+  const downName=initialKind==='seat'?'SitDown':initialKind==='lean'?'LeanIn':null;
+  const prep=upName?Math.max(.76,actions[upName].getClip().duration):.38;
+  const recover=downName?Math.max(.76,actions[downName].getClip().duration):.38;
+  let activeSample=null;
+  function sample(name,time){
+   let a=sampleActions.get(name);if(!a){a=sampleMixer.clipAction(actions[name].getClip());a.setLoop(T.LoopOnce,1);a.clampWhenFinished=true;sampleActions.set(name,a)}
+   if(activeSample!==a){activeSample?.stop();a.reset().play();a.paused=true;activeSample=a}
+   a.time=clamp(time,0,Math.max(0,a.getClip().duration-.0001));sampleMixer.update(0);
+   return live.map(b=>{const r=sampled.get(b.name);return {p:r.position.clone(),q:r.quaternion.clone(),s:r.scale.clone()}})
+  }
+  const start=sample('HookNotice',0),end=sample('HookNotice',actions.HookNotice.getClip().duration);
+  const blend=(a,b,u)=>a.map((v,i)=>({p:v.p.clone().lerp(b[i].p,u),q:v.q.clone().slerp(b[i].q,u),s:v.s.clone().lerp(b[i].s,u)}));
+  const apply=p=>{for(let i=0;i<live.length;i++){live[i].position.copy(p[i].p);live[i].quaternion.copy(p[i].q);live[i].scale.copy(p[i].s)}};
+  let closed=false;
+  const hand=model.getObjectByName('handR'),middle=model.getObjectByName('middle1R'),index=model.getObjectByName('index1R');
+  if(!hand||!middle)return null;
+  const session={prep,recover,kind:initialKind,
+   sample(stage,t,u){
+    if(closed||dead)return false;u=clamp(u,0,1);let pose,standing;
+    if(stage==='prepare'){
+     if(upName){pose=sample(upName,u*actions[upName].getClip().duration);pose=blend(initial,pose,smooth(clamp(u/.24,0,1)));pose=blend(pose,start,smooth(clamp((u-.78)/.22,0,1)))}
+     else pose=blend(initial,start,smooth(u));
+     standing=smooth(u);
+    }else if(stage==='return'){
+     if(downName){pose=sample(downName,u*actions[downName].getClip().duration);pose=blend(end,pose,smooth(clamp(u/.22,0,1)));pose=blend(pose,initial,smooth(clamp((u-.76)/.24,0,1)))}
+     else pose=blend(end,initial,smooth(u));
+     standing=1-smooth(u);
+    }else{pose=sample('HookNotice',t);standing=1}
+    apply(pose);actor.position.copy(initialPosition);actor.position.y=lerp(initialPosition.y,supportY,standing);actor.rotation.y=lerp(initialYaw,0,standing);
+    actor.visible=true;shadow.visible=true;foreground=initialForeground||standing>.06;
+    model.traverse(o=>{if(o.isMesh)o.layers.set(foreground?1:0)});shadow.layers.set(foreground?1:0);shadowMat.opacity=lerp(initialShadow,.85,standing);
+    actor.updateMatrixWorld(true);
+    story.dataset.mascotState='HookNotice';story.dataset.mascotHookPhase=stage;story.dataset.mascotHookWorldX=initialPosition.x.toFixed(5);
+    story.dataset.mascotHookWorldZ=initialPosition.z.toFixed(5);
+    return true
+   },
+   palmWorld(){actor.updateMatrixWorld(true);const a=hand.getWorldPosition(new T.Vector3()),b=middle.getWorldPosition(new T.Vector3());if(index)b.lerp(index.getWorldPosition(new T.Vector3()),.30);return a.lerp(b,.72)},
+   anchorWorld(){return initialPosition.clone().setY(supportY)},
+   bodyScale(){return scale},
+   valid(){return !closed&&!dead&&usingGPU&&ready&&hookSession===session},
+   end(){if(closed)return;closed=true;sampleMixer.stopAllAction();apply(initial);actor.position.copy(initialPosition);actor.rotation.y=initialYaw;foreground=initialForeground;shadowMat.opacity=initialShadow;model.traverse(o=>{if(o.isMesh)o.layers.set(foreground?1:0)});shadow.layers.set(foreground?1:0);actor.updateMatrixWorld(true);hookSession=null;delete story.dataset.mascotHookPhase;delete story.dataset.mascotHookWorldX;delete story.dataset.mascotHookWorldZ;lastInput=now}
+  };
+  hookSession=session;return session;
+ }
+ return {beginHook,update,box,renderCPU,click,hit,isForeground(){return foreground},position:actor.position,contextLost(){hookSession?.end();usingGPU=false;actor.visible=shadow.visible=false;story.dataset.mascotRenderer='blender-frame-atlas'},destroy(){hookSession?.end();dead=true;scene.remove(actor,shadow);shadowTex.dispose();shadowMat.dispose();mixer?.stopAllAction();model?.traverse(o=>{if(o.isMesh)o.material.dispose()})}}
 }
 // Compact helper on application pages: the same animated rig render, with
 // restrained gestures and no competing motion near inputs.

@@ -12,6 +12,15 @@ const span=(t,a,b)=>clamp((t-a)/(b-a));
 const vec=(x=0,y=0,z=0)=>new T.Vector3(x,y,z);
 const Z=vec(0,0,1),Y=vec(0,1,0);
 const duration=3.85;
+// The first two head turns each reach a readable pose, pause, then return.
+// The model clip stays unchanged; only the notification timeline is retimed.
+const lookKeys=[[0,0],[.44,.25],[.67,.25],[1.13,.47],[1.36,.47],[1.72,.65]];
+const lookExtra=lookKeys.at(-1)[0]-.65,gestureDuration=duration+lookExtra;
+export function gestureTime(t){
+ if(t>=lookKeys.at(-1)[0])return clamp(t-lookExtra,0,duration);
+ for(let i=1;i<lookKeys.length;i++){const [a,x]=lookKeys[i-1],[b,y]=lookKeys[i];if(t<=b)return mix(x,y,span(t,a,b))}
+ return 0
+}
 const timing={draw:.78,cast:1.41,catch:1.69,pull:1.76,settle:2.24,release:2.33,recover:2.64,stow:2.87};
 const special=new Set(['meeting.created','vote.received','meeting.confirmed','vote.saved','hook.preview']);
 let assetsPromise,assets=null,failed=false,stage=null,stageTimer=0;
@@ -52,14 +61,14 @@ export function makeStage(){
  const hook=assets.hook.scene.clone(true);scene.add(hook);hook.traverse(o=>{if(o.isMesh){o.material=o.material.clone();o.material.envMapIntensity=.65;o.material.roughness=Math.max(.58,o.material.roughness)}});
  const link=assets.link.scene.getObjectByProperty('isMesh',true);
  const linkMaterial=link.material.clone();linkMaterial.envMapIntensity=1.1;
- const chain=new T.InstancedMesh(link.geometry,linkMaterial,100);chain.instanceMatrix.setUsage(T.DynamicDrawUsage);chain.frustumCulled=false;chain.count=0;scene.add(chain);
+ const chain=new T.InstancedMesh(link.geometry,linkMaterial,180);chain.instanceMatrix.setUsage(T.DynamicDrawUsage);chain.frustumCulled=false;chain.count=0;scene.add(chain);
  const shadowImg=document.createElement('canvas');shadowImg.width=128;shadowImg.height=64;const ctx=shadowImg.getContext('2d'),g=ctx.createRadialGradient(64,32,1,64,32,62);g.addColorStop(0,'rgba(10,12,8,.45)');g.addColorStop(.4,'rgba(10,12,8,.27)');g.addColorStop(1,'rgba(10,12,8,0)');ctx.fillStyle=g;ctx.fillRect(0,0,128,64);
  const shadowTex=new T.CanvasTexture(shadowImg),shadow=new T.Sprite(new T.SpriteMaterial({map:shadowTex,transparent:true,depthWrite:false,opacity:.9,toneMapped:false}));scene.add(shadow);
  let lost=false;canvas.addEventListener('webglcontextlost',e=>{e.preventDefault();lost=true});
  function resize(w,h,layout,rect){
-  const left=Math.max(0,Math.floor(Math.min(rect.right-180,layout.x-layout.bodySize*.75)));
-  const right=Math.min(w,Math.ceil(Math.max(rect.right+90,layout.x+layout.bodySize*.75)));
-  const bottom=Math.min(h,Math.ceil(layout.feet+23));
+  const left=Math.max(0,Math.floor(Math.min(rect.left-35,layout.x-layout.bodySize*.80)));
+  const right=Math.min(w,Math.ceil(Math.max(rect.right+90,layout.x+layout.bodySize*.80)));
+  const bottom=Math.min(h,Math.ceil(Math.max(layout.feet+30,rect.bottom+90)));
   const ww=right-left;renderer.setSize(ww,bottom,false);canvas.style.left=left+'px';canvas.style.top='0';canvas.style.width=ww+'px';canvas.style.height=bottom+'px';canvas.style.right='auto';canvas.style.bottom='auto';
   camera.left=left;camera.right=right;camera.bottom=-bottom;camera.updateProjectionMatrix()
  }
@@ -73,7 +82,7 @@ function chainAlong(chain,a,b,size,slack,t,held=false){
  const length=a.distanceTo(b);if(length<3){chain.count=0;return;}
  const dir=b.clone().sub(a);const bend=(held?Math.max(size*1.35,Math.min(22,length*.16)):Math.min(22,length*.16))*slack;
  const curve=new T.QuadraticBezierCurve3(a.clone(),a.clone().lerp(b,.5).add(vec(Math.sin(t*7)*bend*.2,-bend,bend*.22)),b.clone());
- curve.arcLengthDivisions=80;const actual=curve.getLength(),n=Math.min(100,Math.max(1,Math.ceil(actual/(size*.73))));
+ curve.arcLengthDivisions=80;const actual=curve.getLength(),n=Math.min(180,Math.max(1,Math.ceil(actual/(size*.73))));
  chain.count=n;
  for(let i=0;i<n;i++){
   const u=(i+.5)/n,p=curve.getPointAt(u),tangent=curve.getTangentAt(u).normalize();
@@ -83,36 +92,45 @@ function chainAlong(chain,a,b,size,slack,t,held=false){
  }
  chain.instanceMatrix.needsUpdate=true;
 }
-export function poseAt(s,t,w,h,rect){
+export function poseAt(s,t,w,h,rect,homeRig=null){
  const mobile=w<680,home=document.body.dataset.view==='home';
- const bodySize=Math.min(mobile?142:190,h*.35,Math.max(105,h-rect.bottom-26));
- const x=mobile?clamp(rect.right-58,bodySize*.36,w-bodySize*.36):home?rect.left+rect.width*.61:clamp(rect.right+bodySize*.57,bodySize*.36,w-bodySize*.36);
- const feet=Math.min(h-15,rect.bottom+bodySize+10);
- return {bodySize,x,feet,w,h,mobile,home};
+ const actual=homeRig?.metrics();const bodySize=actual?actual.bodySize:Math.min(mobile?142:190,h*.35,Math.max(105,h-rect.bottom-26));
+ const x=actual?actual.x:mobile?clamp(rect.right-58,bodySize*.36,w-bodySize*.36):clamp(rect.right+bodySize*.57,bodySize*.36,w-bodySize*.36);
+ const feet=actual?actual.feet:Math.min(h-15,rect.bottom+bodySize+10);
+ const anchorX=actual?clamp(x-bodySize*.42,rect.left+22,rect.right-22):rect.right-(mobile?Math.min(150,rect.width*.42):55);
+ const mirror=!!actual&&anchorX>x-bodySize*.17;
+ return {bodySize,x,feet,w,h,mobile,home,anchorX,mirror,live:!!actual};
 }
-export function timeline(s,t,layout,rect,element){
- const {bodySize,x,feet,w,mobile,home}=layout;
+export function timeline(s,t,layout,rect,element,livePalm=null,phaseName='gesture',realTime=0){
+ const {bodySize,x,feet,w,mobile,home,anchorX,mirror,live}=layout;
  const {actor,action,mixer,model,hook,chain,shadow}=s;
  const fadeIn=ease(t/.18),fadeOut=1-ease((t-3.57)/.28);
- s.canvas.style.opacity=String(Math.min(fadeIn,fadeOut));
- // A short, contained pop-in/out at the edge; no large sideways slide across content.
- actor.position.set(x+25*(1-fadeIn)+24*(1-fadeOut),-feet-4*(1-fadeIn),0);
- actor.scale.setScalar(bodySize);actor.rotation.y=mobile?.10:.08;
- action.time=clamp(t,0,action.getClip().duration-.001);mixer.update(0);actor.updateMatrixWorld(true);
- shadow.position.set(actor.position.x,actor.position.y+2,-12);shadow.scale.set(bodySize*.61,bodySize*.105,1);
- palm.copy(handPoint(s));const size=bodySize*.46;
+ s.canvas.style.opacity=String(live?1:Math.min(fadeIn,fadeOut));
+ actor.visible=shadow.visible=!live;
+ if(live){
+  if(!livePalm)throw Error('Live actor is unavailable');
+  palm.set(livePalm.x,-livePalm.y,24);
+ }else{
+  actor.position.set(x+25*(1-fadeIn)+24*(1-fadeOut),-feet-4*(1-fadeIn),0);
+  actor.scale.setScalar(bodySize);actor.rotation.y=mobile?.10:.08;
+  action.time=clamp(t,0,action.getClip().duration-.001);mixer.update(0);actor.updateMatrixWorld(true);
+  shadow.position.set(actor.position.x,actor.position.y+2,-12);shadow.scale.set(bodySize*.61,bodySize*.105,1);
+  palm.copy(handPoint(s))
+ }
+ const size=bodySize*.46;
  const hiddenOffset=-(rect.bottom+21);
  const pullP=ease(span(t,timing.pull,timing.settle));
  // Card and tip share the same displacement until disengagement.
  const cardOffset=t<timing.pull?hiddenOffset:t<timing.settle?mix(hiddenOffset,0,pullP)+6*Math.sin(Math.PI*ease(span(t,2.07,timing.settle))):0;
  element.style.transform='translate3d(0,'+cardOffset.toFixed(2)+'px,0)';
- const attach=vec(home&&!mobile?rect.left+rect.width*.32:rect.right-(mobile?Math.min(150,rect.width*.42):55),-(rect.bottom+cardOffset)+2,42);
+ const attach=vec(anchorX,-(rect.bottom+cardOffset)+2,42);
  const angleHeld=t<1.17?mix(Math.PI,2*Math.PI-1.15,ease(span(t,.94,1.17))):mix(-1.15,-Math.PI/2,ease(span(t,1.17,timing.cast)));
- const holdQ=new T.Quaternion().setFromAxisAngle(Z,t>=timing.recover?mix(-1.45,-Math.PI,ease(span(t,timing.recover,timing.stow))):angleHeld);
- const hookQ=new T.Quaternion().setFromAxisAngle(Z,-Math.PI/2);
+ const rotation=angle=>{const q=new T.Quaternion().setFromAxisAngle(Z,mirror?-angle:angle);if(mirror)q.multiply(new T.Quaternion().setFromAxisAngle(Y,Math.PI));return q};
+ const holdQ=rotation(t>=timing.recover?mix(-1.45,-Math.PI,ease(span(t,timing.recover,timing.stow))):angleHeld);
+ const hookQ=rotation(-Math.PI/2);
  const held=palm.clone().sub(grip.clone().multiplyScalar(size).applyQuaternion(holdQ));held.z+=3;
  const caught=attach.clone().sub(tip.clone().multiplyScalar(size).applyQuaternion(hookQ));
- hook.visible=t>=timing.draw&&t<timing.stow;
+ hook.visible=phaseName==='gesture'&&t>=(live?.96:timing.draw)&&t<(live?2.82:timing.stow);
  let propPos=held,propQ=holdQ,slack=0;
  if(t<timing.cast){propPos.z+=mix(-38,7,ease(span(t,.93,1.17)));hook.scale.setScalar(size)}
  else if(t<timing.catch){
@@ -127,7 +145,7 @@ export function timeline(s,t,layout,rect,element){
  hook.scale.setScalar(size);hook.quaternion.copy(propQ);hook.position.copy(propPos);
  socket.copy(propPos);
  if(hook.visible){const heldNow=t<timing.cast||t>=timing.recover;chainAlong(chain,socket,palm,Math.max(8,bodySize*.065),heldNow?.85:slack,t,heldNow)}else chain.count=0;
- s.canvas.dataset.phase=t<timing.draw?'look':t<timing.cast?'draw':t<timing.catch?'cast':t<timing.release?'pull':t<timing.recover?'release':t<timing.stow?'stow':'belly';
+ s.canvas.dataset.origin=live?'scene-actor':'overlay-actor';s.canvas.dataset.realTime=realTime.toFixed(3);s.canvas.dataset.phase=phaseName!=='gesture'?phaseName:t<timing.draw?'look':t<timing.cast?'draw':t<timing.catch?'cast':t<timing.release?'pull':t<timing.recover?'release':t<timing.stow?'stow':'belly';
  s.canvas.dataset.time=t.toFixed(3);
  s.canvas.dataset.links=String(chain.count);
  s.canvas.dataset.cardOffset=cardOffset.toFixed(2);
@@ -156,8 +174,17 @@ async function entrance({element,detail,getRect,playDefault,signal}){
   if(stage?.lost){stage.dispose();stage=null}
   stage ||= makeStage();
  }catch(e){failed=true;return fallback('Не удалось создать WebGL2-сцену. Проверьте аппаратное ускорение.')}
- const s=stage,w=window.innerWidth,h=window.innerHeight,layout=poseAt(s,0,w,h,rect);
- if(layout.bodySize<105||h<rect.bottom+125){releaseLater();return fallback('Мало места для 3D-сцены. Увеличьте высоту окна.')}
+ const s=stage,w=window.innerWidth,h=window.innerHeight;
+ let homeRig=null;
+ if(document.body.dataset.view==='home'){
+  homeRig=window.RitmVisual?.beginHook();
+  for(let i=0;!homeRig&&i<4&&!signal.aborted;i++){await new Promise(r=>requestAnimationFrame(r));homeRig=window.RitmVisual?.beginHook()}
+  if(!homeRig){releaseLater();return fallback('Босс ещё не готов или вне экрана. Повторите тест.')}
+ }
+ if(signal.aborted){homeRig?.end();element.style.visibility='';return}
+ const layout=poseAt(s,0,w,h,rect,homeRig);
+ if(layout.bodySize<(homeRig?55:105)||h<rect.bottom+125){homeRig?.end();releaseLater();return fallback('Мало места для 3D-сцены. Увеличьте высоту окна.')}
+ const prep=homeRig?.prep||0,recover=homeRig?.recover||0,total=prep+gestureDuration+recover;
  s.resize(w,h,layout,rect);s.action.reset().play();s.action.paused=true;
  element.style.transform='translate3d(0,'+(-(rect.bottom+21))+'px,0)';element.style.visibility='';
  document.body.append(s.canvas);element.dataset.hookMode='webgl';document.documentElement.dataset.hookNotice='active';window.RitmVisual?.theme();s.canvas.style.opacity='0';
@@ -165,8 +192,8 @@ async function entrance({element,detail,getRect,playDefault,signal}){
  await new Promise(resolve=>{
   function finish(){
    if(ended)return;ended=true;cancelAnimationFrame(raf);signal.removeEventListener('abort',finish);
-   document.removeEventListener('ritm:motion',mode);window.removeEventListener('resize',finish);document.removeEventListener('visibilitychange',hidden);
-   element.style.transform='';element.style.visibility='';s.canvas.remove();s.action.stop();delete document.documentElement.dataset.hookNotice;window.RitmVisual?.theme();releaseLater();
+   document.removeEventListener('ritm:motion',mode);window.removeEventListener('resize',finish);document.removeEventListener('visibilitychange',hidden);document.removeEventListener('ritm:render',finish);
+   element.style.transform='';element.style.visibility='';s.canvas.remove();s.action.stop();homeRig?.end();delete document.documentElement.dataset.hookNotice;window.RitmVisual?.theme();releaseLater();
    resolve();
   }
   function mode(){if(window.RitmMotion?.enabled()===false)finish()}
@@ -175,13 +202,14 @@ async function entrance({element,detail,getRect,playDefault,signal}){
    if(signal.aborted||s.lost){if(s.lost)diagnosis('3D-сцена прервалась: потерян WebGL2-контекст.');finish();return}
    if(!started){started=now;last=now}
    elapsed+=Math.min(.13,(now-last)/1000);last=now;
-   const t=Math.min(duration,elapsed);
-   if(now-started>(preview?18000:9000)){if(preview){const m=element.querySelector('.notice-meta');if(m)m.textContent='3D слишком медленная: проверьте аппаратное ускорение.';element.dataset.hookMode='interrupted'}finish();return}
-   try{timeline(s,t,layout,rect,element)}catch(e){console.warn('Hook animation interrupted',e);diagnosis('3D-сцена прервалась. Повторите тест.');finish();return}
-   if(t>=duration){finish();return}
+   const real=Math.min(total,elapsed),gestureClock=clamp(real-prep,0,gestureDuration),t=gestureTime(gestureClock);
+   const phaseName=real<prep?'prepare':real>prep+gestureDuration?'return':'gesture',u=phaseName==='prepare'?real/prep:phaseName==='return'?(real-prep-gestureDuration)/recover:0;
+   if(now-started>(preview?30000:18000)){if(preview){const m=element.querySelector('.notice-meta');if(m)m.textContent='3D слишком медленная: проверьте аппаратное ускорение.';element.dataset.hookMode='interrupted'}finish();return}
+   try{const livePalm=homeRig?.sample(phaseName,t,u);if(homeRig&&!livePalm){finish();return}timeline(s,t,layout,rect,element,livePalm,phaseName,real)}catch(e){console.warn('Hook animation interrupted',e);diagnosis('3D-сцена прервалась. Повторите тест.');finish();return}
+   if(real>=total){finish();return}
    raf=requestAnimationFrame(tick);
   }
-  signal.addEventListener('abort',finish,{once:true});window.addEventListener('resize',finish,{once:true});document.addEventListener('ritm:motion',mode);document.addEventListener('visibilitychange',hidden);
+  signal.addEventListener('abort',finish,{once:true});window.addEventListener('resize',finish,{once:true});document.addEventListener('ritm:motion',mode);document.addEventListener('visibilitychange',hidden);if(homeRig)document.addEventListener('ritm:render',finish,{once:true});
   raf=requestAnimationFrame(tick);
  });
 }
