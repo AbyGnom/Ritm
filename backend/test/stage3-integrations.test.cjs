@@ -1,7 +1,5 @@
 const {test}=require('node:test'),assert=require('node:assert/strict'),{randomUUID,randomBytes}=require('node:crypto');
-if(process.env.RITM_ALLOW_E2E!=='1'||!new URL(process.env.DATABASE_URL).pathname.startsWith('/ritm_qa_'))throw Error('Use a disposable ritm_qa_ database.');
-const base=process.env.TEST_BASE_URL||'http://127.0.0.1:3101';
-if(!['127.0.0.1','localhost','::1'].includes(new URL(base).hostname))throw Error('Local test server only.');
+const base=require('./qa-url.cjs')();
 require('reflect-metadata');
 const {PrismaClient}=require('@prisma/client'),{BotEngine}=require('../dist/bot-engine'),{MeetingsService}=require('../dist/meetings.module'),{issueLinkCode,redeemLinkCode}=require('../dist/verified-identity');
 const {TelegramRunner}=require('../dist/telegram-runner');
@@ -27,6 +25,12 @@ test('verified platform identity, protected invitations, native ballots, ownersh
  const otherLink=await issueLinkCode(db,outsider.id,'telegram');
  assert.doesNotMatch((await engine.command(tg,'link',otherLink.code)).text,/Подключено!/);
  assert.deepEqual(ok(await req('/auth/me',{cookie:kate.cookie})).user.verifiedPlatforms,['telegram']);
+ const second=ok(await req('/meetings',{method:'POST',cookie:owner.cookie,body:{...plan,title:'Two channels QA',group:''}}),201);
+ const places=await engine.command(tg,'join',second.botInvite);
+ assert.match((await engine.action(tg,find(places,'Dima'))).text,/Запрос отправлен/);
+ const duplicate=await req('/share/account-request',{method:'POST',share:second.shareToken,cookie:kate.cookie,body:{}});
+ assert.equal(duplicate.status,409,'one account can have only one pending seat per meeting across web and bot');
+ assert.equal(ok(await req('/workspace',{cookie:owner.cookie})).meetings.find(x=>x.id===second.id).accessRequests.length,1);
  const m=ok(await req('/meetings',{method:'POST',cookie:owner.cookie,body:plan}),201);assert(m.identityRequired&&m.botInvite.length<=64);assert.equal(m.invites.length,0);
  const share=ok(await req('/share',{share:m.shareToken,k:randomBytes(32).toString('hex')}));assert.equal(share.kind,'protected');assert(!share.participants&&!share.guestToken);
  assert.equal(ok(await req('/share',{share:m.shareToken,cookie:outsider.cookie})).kind,'verification-required');
@@ -57,6 +61,14 @@ test('verified platform identity, protected invitations, native ballots, ownersh
  const after=ok(await req('/workspace',{cookie:owner.cookie})).meetings.find(x=>x.id===m.id);
  assert.deepEqual(after.votes[m.participants.find(p=>p.name==='Kate').id],[m.slots[0].id]);assert.deepEqual(after.votes[m.participants.find(p=>p.name==='Dima').id],[m.slots[1].id]);
  assert.equal(ok(await req('/workspace',{cookie:auth.cookie})).groups.length,1);
+ const findMeeting=find(await engine.command(tg,'meetings'),m.title);
+ const openBallot=()=>engine.action(tg,findMeeting);
+ const expire=slot=>db.meetingSlot.update({where:{id:slot.id,meetingId:m.id},data:{startAt:new Date(Date.now()-86400000)}});
+ await expire(m.slots[0]);
+ assert.equal(buttons(await openBallot()).filter(b=>b.data.startsWith('v:')).length,m.slots.length-1);
+ for(const slot of m.slots.slice(1))await expire(slot);
+ assert.match((await openBallot()).text,/Голосование закрыто/);
+ assert.equal((await req('/member-meetings/'+m.id+'/vote',{method:'PUT',cookie:kate.cookie,body:{choices:[]}})).status,409);
  ok(await req('/integrations/telegram/unlink',{method:'POST',cookie:kate.cookie,body:{}}),201);
  assert.equal((await req('/member-meetings/'+m.id+'/vote',{method:'PUT',cookie:kate.cookie,body:{choices:[]}})).status,403);
  const expired=await issueLinkCode(db,kate.id,'telegram');await db.identityCode.updateMany({where:{userId:kate.id,purpose:'link'},data:{expiresAt:new Date(0)}});

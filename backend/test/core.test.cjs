@@ -1,7 +1,5 @@
 const test=require('node:test'),assert=require('node:assert/strict'),{randomUUID}=require('node:crypto');
-if(process.env.RITM_ALLOW_E2E!=='1')throw Error('Use a disposable test database and explicitly set RITM_ALLOW_E2E=1.');
-const base=process.env.TEST_BASE_URL||'http://127.0.0.1:3100';
-if(!['127.0.0.1','localhost','::1'].includes(new URL(base).hostname))throw Error('E2E suite only supports a local test server.');
+const base=require('./qa-url.cjs')();
 const route=base+'/api/v1';
 const stamp=()=>Date.now()+'-'+randomUUID().slice(0,8);
 async function request(path,{method='GET',body,cookie,guest,origin}={}){

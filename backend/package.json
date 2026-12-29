@@ -6,7 +6,8 @@
     "build": "prisma generate && tsc -p tsconfig.json",
     "start": "node --env-file-if-exists=.env dist/main.js",
     "db:deploy": "prisma migrate deploy",
-    "test": "node --test test/*.test.cjs"
+    "test": "node --test test/*.test.cjs",
+    "test:isolated": "node test/run-isolated.cjs"
   },
   "engines": {
     "node": ">=22"

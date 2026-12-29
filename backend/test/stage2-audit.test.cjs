@@ -1,7 +1,6 @@
 const {test}=require('node:test'),assert=require('node:assert/strict'),{randomUUID}=require('node:crypto'),{PrismaClient}=require('@prisma/client');
 if(process.env.RITM_ALLOW_E2E!=='1'||process.env.RITM_TEST_EXPIRE_FIXTURE!=='1'||!/^\/ritm_qa_[a-f0-9]{8}$/.test(new URL(process.env.DATABASE_URL).pathname))throw Error('Use an explicitly disposable QA database.');
-const base=process.env.TEST_BASE_URL||'http://127.0.0.1:3100';
-if(!['127.0.0.1','localhost','::1'].includes(new URL(base).hostname))throw Error('Local test server only.');
+const base=require('./qa-url.cjs')();
 async function req(path,{method='GET',body,cookie,account}={}){
  const h={Accept:'application/json'};if(body!==undefined)h['Content-Type']='application/json';if(cookie)h.Cookie=cookie;if(account)h['X-Ritm-Account']=account;
  const r=await fetch(base+'/api/v1'+path,{method,headers:h,body:body===undefined?undefined:JSON.stringify(body)});

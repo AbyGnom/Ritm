@@ -1,7 +1,5 @@
 const {test}=require('node:test'),assert=require('node:assert/strict'),{randomUUID,randomBytes}=require('node:crypto');
-if(process.env.RITM_ALLOW_E2E!=='1')throw Error('Use a disposable local test database.');
-const base=process.env.TEST_BASE_URL||'http://127.0.0.1:3100';
-if(!['127.0.0.1','localhost','::1'].includes(new URL(base).hostname))throw Error('Local test server only.');
+const base=require('./qa-url.cjs')();
 async function req(path,{method='GET',body,cookie,guest,share,k}={}){
  const h={Accept:'application/json'};if(body!==undefined)h['Content-Type']='application/json';if(cookie)h.Cookie=cookie;if(guest)h.Authorization='Guest '+guest;if(share){h.Authorization='Share '+share;h['X-Ritm-Claim']=k}
  const r=await fetch(base+'/api/v1'+path,{method,headers:h,body:body===undefined?undefined:JSON.stringify(body)});

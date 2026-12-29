@@ -1,6 +1,6 @@
 const {test}=require('node:test'),assert=require('node:assert/strict'),{createHmac,randomUUID,randomBytes}=require('node:crypto');
 if(process.env.RITM_ALLOW_E2E!=='1'||!/^\/ritm_qa_[a-f0-9]{8}$/.test(new URL(process.env.DATABASE_URL).pathname)||process.env.TELEGRAM_BOT_POLLING!=='off'||process.env.TELEGRAM_MINI_APP_ENABLED!=='1'||!process.env.TELEGRAM_BOT_TOKEN?.includes('DISPOSABLE'))throw Error('Use an isolated QA DB and disposable bot token with polling off.');
-const base=process.env.TEST_BASE_URL||'http://127.0.0.1:3101';if(!['127.0.0.1','localhost','::1'].includes(new URL(base).hostname))throw Error('Local QA API only.');
+const base=require('./qa-url.cjs')();
 require('reflect-metadata');const {PrismaClient}=require('@prisma/client');const {issueLinkCode,redeemLinkCode}=require('../dist/verified-identity');
 const {validateMiniInitData}=require('../dist/telegram-mini');
 const token=process.env.TELEGRAM_BOT_TOKEN;

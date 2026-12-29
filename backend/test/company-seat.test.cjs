@@ -1,12 +1,24 @@
 
 const {test}=require('node:test'),assert=require('node:assert/strict'),{randomUUID}=require('node:crypto');
-if(process.env.RITM_ALLOW_E2E!=='1'||!/^\/ritm_qa_[a-f0-9]{8}$/.test(new URL(process.env.DATABASE_URL).pathname))throw Error('Use an isolated QA DB.');
-const base=process.env.TEST_BASE_URL||'http://127.0.0.1:3101';if(!['127.0.0.1','localhost','::1'].includes(new URL(base).hostname))throw Error('Local QA API only.');
+const base=require('./qa-url.cjs')();
 async function req(path,{method='GET',body,cookie,guest}={}){const h={Accept:'application/json'};if(body!==undefined)h['Content-Type']='application/json';if(cookie)h.Cookie=cookie;if(guest)h.Authorization='Guest '+guest;const r=await fetch(base+'/api/v1'+path,{method,headers:h,body:body===undefined?undefined:JSON.stringify(body)});return {status:r.status,data:await r.json(),cookie:r.headers.get('set-cookie')?.split(';')[0]}}
 function ok(r,status=200){assert.equal(r.status,status,JSON.stringify(r.data));return r.data}
 async function account(name){const r=await req('/auth/register',{method:'POST',body:{name,email:randomUUID()+'@example.test',password:'Disposable-password-42'}});ok(r,201);return {cookie:r.cookie,id:r.data.user.id}}
 const post=(path,cookie,body)=>req(path,{method:'POST',cookie,body}),put=(path,cookie,body)=>req(path,{method:'PUT',cookie,body});
 const date=new Date(Date.now()+4*86400000).toISOString().slice(0,10),plan=group=>({title:'Campfire QA',group,guests:['Kate'],zone:'UTC',slots:[{date,start:'19:30',end:'21:00'}]});
+test('parallel meetings cannot grow a company beyond 50 guests',async()=>{
+ const owner=await account('Owner QA'),group='Capacity '+randomUUID().slice(0,8);
+ const guests=Array.from({length:49},(_,i)=>'Friend '+i);
+ const m=ok(await post('/meetings',owner.cookie,{...plan(group),guests}),201);
+ const attempts=await Promise.all(['Anna','Boris'].map(name=>post('/meetings',owner.cookie,{
+   ...plan(group),groupId:m.groupId,guests:[guests[0],name]
+ })));
+ assert.deepEqual(attempts.map(r=>r.status).sort(),[201,400]);
+ const ws=ok(await req('/workspace',{cookie:owner.cookie}));
+ assert.equal(ws.groups[0].guests.length,50);
+ assert.equal(ws.meetings.length,2);
+ ok(await post('/meetings',owner.cookie,{...plan(group),guests:['friend 0']}),201);
+});
 test('company seat adds exactly one guest and a vote participant, keeps old votes and secures personal invitation',async()=>{
  const o=await account('Owner QA'),newcomer=await account('New QA'),stranger=await account('Stranger QA');
  const m=ok(await post('/meetings',o.cookie,plan('Campfire '+randomUUID().slice(0,8))),201),other=ok(await post('/meetings',o.cookie,plan('Other '+randomUUID().slice(0,8))),201);

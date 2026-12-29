@@ -31,7 +31,7 @@
   }
   function names(raw){const list=(Array.isArray(raw)?raw:[]).map(x=>clean(x,40)).filter(Boolean);if(list.length<1||list.length>15)throw Error('Укажите от 1 до 15 гостей.');if(new Set(list.map(x=>x.toLowerCase())).size!==list.length)throw Error('Имена гостей должны отличаться.');return list}
   const upcoming=(s,now=Date.now())=>Date.parse(s.startAt||s.date+'T'+s.start)>now;
-  const expired=m=>!m.confirmed&&!m.slots.some(s=>upcoming(s));
+  const expired=m=>!m.confirmed&&(m.expired===true||!m.slots.some(s=>upcoming(s)));
   function weekendSlots(slots,from=today()){
     const sat=datePlus(from,(6-new Date(from+'T12:00:00').getDay()+7)%7||7);
     const candidates=[{date:sat,start:'18:00',end:'19:30'},{date:sat,start:'20:00',end:'21:30'},{date:datePlus(sat,1),start:'19:30',end:'21:00'}];

@@ -67,7 +67,9 @@ export class BotEngine{
   const user=await this.linked(a);if(!user)return this.menu('Подключите аккаунт Ритма.');
   const m=await this.meetings.botBallot(user,meetingId);
   if(m.confirmed){const s=m.slots.find(s=>s.id===m.confirmed!.slotId);return this.menu(m.title+'\nВстреча подтверждена: '+(s?slotTitle(s):'')+' ('+m.zone+')');}
-  const draftId=id(),draft:Draft={actor:owner(a),userId:user.id,meetingId,slots:m.slots,title:m.title,zone:m.zone,choices:new Set(m.choices),remember:m.remember,expires:Date.now()+expiry,saving:false,saved:false};
+  const slots=m.slots.filter(s=>Date.parse(s.startAt)>Date.now());
+  if(!slots.length)return this.menu(m.title+'\nВсе варианты времени прошли. Голосование закрыто.');
+  const draftId=id(),draft:Draft={actor:owner(a),userId:user.id,meetingId,slots,title:m.title,zone:m.zone,choices:new Set(slots.filter(s=>m.choices.includes(s.id)).map(s=>s.id)),remember:m.remember,expires:Date.now()+expiry,saving:false,saved:false};
   this.drafts.set(draftId,draft);return this.paint(draftId,draft);
  }
  private paint(k:string,d:Draft):BotReply{
@@ -115,7 +117,8 @@ export class BotEngine{
   if(action==='c'){draft.choices.clear();return this.paint(k,draft)}
   if(action==='s'){
    draft.saving=true;try{const m=await this.meetings.botVote(user,draft.meetingId,[...draft.choices],draft.remember);draft.saved=true;
-    return this.menu('Ответ сохранён: '+m.title+'\n'+(m.choices.length?m.choices.length+' удобных вариантов':'Ни один вариант не подходит')+'. Организатор видит его на сайте.');
+    const count=m.slots.filter(s=>Date.parse(s.startAt)>Date.now()&&m.choices.includes(s.id)).length;
+    return this.menu('Ответ сохранён: '+m.title+'\n'+(count?'Выбрано вариантов: '+count:'Ни один вариант не подходит')+'. Организатор видит его на сайте.');
    }finally{draft.saving=false}
   }
   return this.menu();

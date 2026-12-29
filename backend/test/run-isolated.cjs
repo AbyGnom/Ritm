@@ -1,0 +1,104 @@
+// Node 22+, PostgreSQL bin directory on PATH (or set PG_BIN).
+// No application .env, existing database or existing HTTP server is used.
+const fs = require('node:fs');
+const path = require('node:path');
+const net = require('node:net');
+const { spawn, execFileSync } = require('node:child_process');
+const { randomBytes } = require('node:crypto');
+const { once } = require('node:events');
+const { setTimeout: sleep } = require('node:timers/promises');
+const backend = path.resolve(__dirname, '..');
+const root = path.dirname(backend);
+const work = path.join(backend, '.data');
+fs.mkdirSync(work, {recursive:true});
+const cwd = fs.mkdtempSync(path.join(work, 'qa-'));
+const data = path.join(cwd, 'postgres');
+const pg = name => path.join(process.env.PG_BIN || '', name);
+const node = process.execPath;
+const secret = () => randomBytes(32).toString('hex');
+const env = {};
+for (const key of ['PATH','SystemRoot','COMSPEC','PATHEXT','TEMP','TMP','HOME','USERPROFILE','LOCALAPPDATA','APPDATA','LANG']) {
+  if (process.env[key]) env[key] = process.env[key];
+}
+const run = (binary,args) => execFileSync(binary,args,{cwd,env,windowsHide:true,stdio:'inherit'});
+async function port() {
+  const socket = net.createServer();
+  socket.listen(0,'127.0.0.1');
+  await once(socket,'listening');
+  const value = socket.address().port;
+  await new Promise(resolve=>socket.close(resolve));
+  return value;
+}
+async function suite(file,browser=false) {
+  const beta = file==='public-beta.test.cjs', mini = file==='telegram-mini.test.cjs';
+  const httpPort = await port();
+  const base = 'http://127.0.0.1:'+httpPort;
+  const config = {...env,PORT:String(httpPort),HOST:'127.0.0.1',FRONTEND_DIR:root,
+    TEST_BASE_URL:base,RITM_ALLOW_E2E:'1',RITM_TEST_EXPIRE_FIXTURE:'1',INVITE_SECRET:secret(),
+    TELEGRAM_BOT_POLLING:'off',NODE_ENV:'test',
+    ...(mini?{TELEGRAM_MINI_APP_ENABLED:'1',TELEGRAM_BOT_TOKEN:'123456789:DISPOSABLE_'+secret()}:{}),
+    ...(beta?{NODE_ENV:'production',RITM_PUBLIC_BETA:'1',PUBLIC_ORIGIN:'https://qa.example.test',BETA_SIGNUP_CODE:secret()}:{}),
+  };
+  console.log('Testing',file);
+  const server = spawn(node,['--require','./qa-check.cjs','dist/main.js'],{env:config,cwd,windowsHide:true,stdio:['ignore','pipe','inherit']});
+  let ready=false;
+  server.stdout.on('data',chunk=>{if(chunk.toString().includes('Ritm test server: '+base))ready=true});
+  const done=once(server,'exit');
+  try {
+    for(let i=0;i<200 && !ready && server.exitCode===null;i++) await sleep(100);
+    if(!ready || !(await fetch(base+'/api/v1/health')).ok)throw Error('QA API did not start');
+    const args=browser?[path.join(root,'tests',file)]:['--test','test/'+file];
+    if(browser){
+      config.RITM_QA_OUTPUT=path.join(work,'screens',path.basename(cwd));
+      fs.mkdirSync(config.RITM_QA_OUTPUT,{recursive:true});
+      config.RITM_QA_SOFTWARE=process.env.RITM_QA_SOFTWARE||'';
+    }
+    const test=spawn(node,args,{env:config,cwd,windowsHide:true,stdio:'inherit',timeout:browser?600000:120000});
+    const [code,signal]=await once(test,'exit');
+    if(code!==0){
+      process.exitCode=1;
+      console.error('FAILED',file,signal||code);
+    }else console.log('PASS',file);
+  } finally {
+    server.kill();
+    await done;
+  }
+}
+async function main(){
+  const db='ritm_qa_'+randomBytes(4).toString('hex'),password=secret();
+  const pwfile=path.join(cwd,'pg-password');
+  const dbPort=await port();
+  Object.assign(env,{PGHOST:'127.0.0.1',PGPORT:String(dbPort),PGUSER:'ritm_qa',PGPASSWORD:password,
+    PRISMA_HIDE_UPDATE_MESSAGE:'1',DATABASE_URL:'postgresql://ritm_qa:'+password+'@127.0.0.1:'+dbPort+'/'+db});
+  // Prisma CLI finds the nearest package.json. Generated clients resolve
+  // their .env relative to node_modules/.prisma/client, independent of cwd.
+  for(const name of ['src','test','prisma','package.json','tsconfig.json','node_modules/@prisma/client','node_modules/.prisma/client']){
+    fs.cpSync(path.join(backend,name),path.join(cwd,name),{recursive:true,filter:src=>!path.basename(src).startsWith('.env')});
+  }
+  fs.writeFileSync(path.join(cwd,'qa-check.cjs'),`
+    const url=process.env.DATABASE_URL;
+    require('@prisma/client');
+    if(process.env.DATABASE_URL!==url || process.env.DISCORD_BOT_TOKEN ||
+       process.env.DISCORD_OAUTH_CLIENT_ID || process.env.TELEGRAM_BOT_POLLING!=='off' ||
+       (process.env.TELEGRAM_BOT_TOKEN && !process.env.TELEGRAM_BOT_TOKEN.startsWith('123456789:DISPOSABLE_')))
+      throw Error('Unexpected integration or database configuration in QA');
+  `);
+  run(node,[require.resolve('typescript/bin/tsc'),'-p','tsconfig.json']);
+  fs.writeFileSync(pwfile,password+'\n',{mode:0o600});
+  try {
+    run(pg('initdb'),['-D',data,'-U',env.PGUSER,'--pwfile='+pwfile,'--auth=scram-sha-256','--encoding=UTF8','--locale=C','--no-sync']);
+  } finally {fs.unlinkSync(pwfile)}
+  run(pg('pg_ctl'),['-D',data,'-l',path.join(cwd,'postgres.log'),'-o','-h 127.0.0.1 -p '+env.PGPORT,'-w','start']);
+  try {
+    run(pg('createdb'),[db]);
+    run(node,[require.resolve('prisma/build/index.js'),'migrate','deploy']);
+    const browser=process.argv[2]==='--browser';
+    const filters=process.argv.slice(browser?3:2);
+    const candidates=browser?['company-camp-server.cjs','avatar-wardrobe-visual.cjs']:
+      fs.readdirSync(path.join(cwd,'test')).filter(file=>file.endsWith('.test.cjs'));
+    const files=candidates.filter(file=>!filters.length||filters.some(filter=>file.includes(filter)));
+    if(!files.length)throw Error('No matching tests');
+    for(const file of files)await suite(file,browser);
+  } finally {run(pg('pg_ctl'),['-D',data,'-m','fast','-w','stop'])}
+}
+main().then(()=>fs.rmSync(cwd,{recursive:true,force:true,maxRetries:4})).catch(e=>{console.error(e.message);process.exitCode=1});

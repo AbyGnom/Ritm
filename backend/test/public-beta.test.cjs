@@ -1,8 +1,6 @@
 const {test}=require('node:test'),assert=require('node:assert/strict'),{randomUUID}=require('node:crypto');
 const enabled=process.env.RITM_ALLOW_E2E==='1'&&process.env.RITM_PUBLIC_BETA==='1';
-if(enabled&&!/^\/ritm_qa_[a-f0-9]{8}$/.test(new URL(process.env.DATABASE_URL).pathname))throw Error('Use an isolated public-beta QA database.');
-const base=process.env.TEST_BASE_URL||'http://127.0.0.1:3101',origin=process.env.PUBLIC_ORIGIN;
-if(!['127.0.0.1','localhost','::1'].includes(new URL(base).hostname))throw Error('Local QA server only.');
+const base=enabled?require('./qa-url.cjs')():null,origin=process.env.PUBLIC_ORIGIN;
 async function req(path,{method='GET',body,cookie,account,share,guest,from=origin}={}){
  const h={Accept:'application/json'};if(body!==undefined){h['Content-Type']='application/json';h.Origin=from}if(cookie)h.Cookie=cookie;if(account)h['X-Ritm-Account']=account;if(share){h.Authorization='Share '+share;h['X-Ritm-Claim']='a'.repeat(64)}if(guest)h.Authorization='Guest '+guest;
  const r=await fetch(base+'/api/v1'+path,{method,headers:h,body:body===undefined?undefined:JSON.stringify(body)});
