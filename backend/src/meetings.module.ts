@@ -1,0 +1,219 @@
+import { BadRequestException, Body, ConflictException, Controller, Delete, Get, Injectable, Module, NotFoundException, Param, Post, Put, Req, UnauthorizedException } from '@nestjs/common';
+import type { Request } from 'express';
+import { Prisma, ParticipantRole, MemberRole } from '@prisma/client';
+import { DateTime } from 'luxon';
+import { createHmac, timingSafeEqual, randomUUID } from 'node:crypto';
+import { z } from 'zod';
+import { AuthModule, AuthService, Account } from './auth.module';
+import { PrismaService } from './prisma.service';
+import { name, nameKey, parse, uuid } from './validation';
+
+const listInclude = { company:true, slots:{orderBy:{startAt:'asc' as const}}, participants:{include:{vote:{include:{choices:true}},invite:true},orderBy:{role:'desc' as const}} } satisfies Prisma.MeetingInclude;
+type Meeting = Prisma.MeetingGetPayload<{include:typeof listInclude}>;
+type Tx=Prisma.TransactionClient;
+const createSchema=z.object({
+  title:z.string().trim().min(1,'Введите название встречи.').max(100),
+  group:z.string().trim().max(60).optional().default(''),
+  groupId:uuid.nullish(),note:z.string().trim().max(300).optional().default(''),
+  guests:z.array(name).min(1,'Добавьте хотя бы одного гостя.').max(15),
+  zone:z.string().min(1).max(70),
+  slots:z.array(z.object({date:z.string().regex(/^\d{4}-\d{2}-\d{2}$/),start:z.string().regex(/^([01]\d|2[0-3]):[0-5]\d$/),end:z.string().regex(/^([01]\d|2[0-3]):[0-5]\d$/)})).min(1).max(12)
+});
+const voteSchema=z.object({choices:z.array(uuid).max(12),remember:z.boolean().optional().default(false)});
+const confirmSchema=z.object({slotId:uuid,allowPartial:z.boolean().optional().default(false)});
+const noMeeting=()=>new NotFoundException('Встреча не найдена.');
+const noInvite=()=>new NotFoundException('Приглашение недействительно или истекло.');
+
+function validateSlots(input:z.infer<typeof createSchema>){
+  const check=DateTime.now().setZone(input.zone);
+  if(!check.isValid)throw new BadRequestException('Некорректный часовой пояс.');
+  const seen=new Set<string>();
+  const slots=input.slots.map(s=>{
+    const start=DateTime.fromISO(s.date+'T'+s.start,{zone:input.zone});
+    const end=DateTime.fromISO(s.date+'T'+s.end,{zone:input.zone});
+    if(!start.isValid||!end.isValid||start.toFormat('yyyy-MM-dd HH:mm')!==s.date+' '+s.start||end.toFormat('yyyy-MM-dd HH:mm')!==s.date+' '+s.end||start.getPossibleOffsets().length!==1||end.getPossibleOffsets().length!==1||end<=start||end<=check)
+      throw new BadRequestException('Укажите корректные будущие часы без неоднозначного перехода времени.');
+    const key=start.toMillis()+'|'+end.toMillis();
+    if(seen.has(key))throw new BadRequestException('Одинаковые варианты времени не нужны.');seen.add(key);
+    return {localDate:s.date,localStart:s.start,localEnd:s.end,startAt:start.toUTC().toJSDate(),endAt:end.toUTC().toJSDate()};
+  });
+  return slots.sort((a,b)=>a.startAt.getTime()-b.startAt.getTime());
+}
+function slotView(s:{id:string;localDate:string;localStart:string;localEnd:string;startAt:Date;endAt:Date}){
+  return {id:s.id,date:s.localDate,start:s.localStart,end:s.localEnd,startAt:s.startAt.toISOString(),endAt:s.endAt.toISOString()};
+}
+function rank(m:Meeting){
+  const answered=m.participants.filter(p=>p.vote).length,total=m.participants.length;
+  const slots=m.slots.map(s=>({id:s.id,count:m.participants.filter(p=>p.vote?.choices.some(c=>c.slotId===s.id)).length}));
+  return {answered,total,complete:answered===total,slots};
+}
+function signature(id:string){
+ const key=process.env.INVITE_SECRET;
+ if(!key||key.length<32)throw Error('INVITE_SECRET must contain at least 32 characters');
+ return createHmac('sha256',key).update('ritm-guest-v1:'+id).digest('base64url');
+}
+const tokenFor=(id:string)=>id+'.'+signature(id);
+function inviteId(token:string|undefined){
+ if(!token)throw noInvite();const [id,sig,...rest]=token.split('.');
+ if(rest.length||!uuid.safeParse(id).success||!sig||!/^[A-Za-z0-9_-]{43}$/.test(sig))throw noInvite();
+ const expected=signature(id);if(!timingSafeEqual(Buffer.from(sig),Buffer.from(expected)))throw noInvite();return id;
+}
+function guestToken(req:Request){const value=req.headers.authorization;return typeof value==='string'&&value.startsWith('Guest ')?value.slice(6):undefined}
+@Injectable()
+export class MeetingsService {
+ constructor(private readonly db:PrismaService){}
+ private ownerView(m:Meeting){
+   const host=m.participants.find(p=>p.role===ParticipantRole.HOST)!;
+   const participants=[host,...m.participants.filter(p=>p.id!==host.id)];
+   const votes:Record<string,string[]>={},recurring:Record<string,boolean>={};
+   for(const p of participants)if(p.vote){votes[p.id]=p.vote.choices.map(c=>c.slotId);if(p.role===ParticipantRole.GUEST)recurring[p.id]=p.vote.remember}
+   return {
+    id:m.id,title:m.title,host:host.name,hostId:host.id,group:m.company?.name||'',groupId:m.companyId,note:m.note,zone:m.zone,
+    participants:participants.map(p=>({id:p.id,name:p.name})),slots:m.slots.map(slotView),createdAt:m.createdAt.toISOString(),votes,recurring,suggestions:{},
+    confirmed:m.confirmedSlotId&&m.confirmedAt?{slotId:m.confirmedSlotId,at:m.confirmedAt.toISOString()}:null,
+    invites:participants.filter(p=>p.invite&&!p.invite.revokedAt&&p.invite.expiresAt>DateTime.now().toJSDate()).map(p=>({participantId:p.id,name:p.name,token:tokenFor(p.invite!.id),expiresAt:p.invite!.expiresAt.toISOString()}))
+   };
+ }
+ private async ownerMeeting(tx:Tx,ownerId:string,id:string){
+   const m=await tx.meeting.findFirst({where:{id,ownerId,deletedAt:null},include:listInclude});
+   if(!m)throw noMeeting();return m;
+ }
+ private async lock(tx:Tx,id:string,ownerId?:string){
+   // Serializes voting, confirmation, and deletion of the same meeting.
+   await tx.$queryRaw(ownerId?Prisma.sql`SELECT id FROM "Meeting" WHERE id = ${id}::uuid AND "ownerId" = ${ownerId}::uuid FOR UPDATE`:Prisma.sql`SELECT id FROM "Meeting" WHERE id = ${id}::uuid FOR UPDATE`);
+ }
+ async workspace(user:Account){
+   const records=await this.db.meeting.findMany({where:{ownerId:user.id,deletedAt:null},include:listInclude,orderBy:{createdAt:'desc'}});
+   const companies=await this.db.company.findMany({where:{ownerId:user.id},include:{members:{orderBy:{createdAt:'asc'}}},orderBy:{createdAt:'desc'}});
+   const meetings=records.map(m=>this.ownerView(m));
+   const groups=companies.map(g=>{
+    const groupMeetings=meetings.filter(m=>m.groupId===g.id),latest=groupMeetings.find(m=>m.confirmed)||groupMeetings[0];
+    const preferences:Record<string,string[]>={};
+    for(const m of [...groupMeetings].reverse())for(const p of m.participants)if(m.recurring[p.id]!==undefined){
+      const key='name:'+p.name.toLowerCase();
+      if(m.recurring[p.id])preferences[key]=m.slots.filter(s=>m.votes[p.id]?.includes(s.id)).map(s=>new Date(s.date+'T12:00:00Z').getUTCDay()+'|'+s.start+'|'+s.end);
+      else delete preferences[key];
+    }
+    return {id:g.id,name:g.name,host:g.members.find(p=>p.role===MemberRole.OWNER)?.name||user.name,guests:g.members.filter(p=>p.role!==MemberRole.OWNER).map(p=>p.name),
+      meetingIds:[...groupMeetings].reverse().map(m=>m.id),template:latest?.slots.map(s=>({date:s.date,start:s.start,end:s.end,preferred:s.id===latest.confirmed?.slotId}))||[],lastTitle:latest?.title,preferences};
+   });
+   return {meetings,groups,guestVotes:{},readOnly:false};
+ }
+ async create(user:Account,raw:unknown){
+  const input=parse(createSchema,raw),slots=validateSlots(input);
+  const people=[user.name,...input.guests],keys=people.map(nameKey);
+  if(new Set(keys).size!==keys.length)throw new BadRequestException('Имена участников должны отличаться.');
+  return this.db.$transaction(async tx=>{
+    let companyId:string|null=null,memberIds=new Map<string,string>();
+    if(input.groupId){
+      const company=await tx.company.findFirst({where:{id:input.groupId,ownerId:user.id}});
+      if(!company)throw new NotFoundException('Компания не найдена.');companyId=company.id;
+    }else if(input.group){
+      const company=await tx.company.upsert({where:{ownerId_nameKey:{ownerId:user.id,nameKey:nameKey(input.group)}},create:{ownerId:user.id,name:input.group,nameKey:nameKey(input.group)},update:{}});
+      companyId=company.id;
+    }
+    if(companyId)for(let i=0;i<people.length;i++){
+      const member=await tx.companyMember.upsert({where:{companyId_nameKey:{companyId,nameKey:keys[i]}},create:{companyId,name:people[i],nameKey:keys[i],role:i===0?MemberRole.OWNER:MemberRole.MEMBER,userId:i===0?user.id:null},update:i===0?{role:MemberRole.OWNER,userId:user.id}:{}});
+      memberIds.set(keys[i],member.id);
+    }
+    const meeting=await tx.meeting.create({data:{ownerId:user.id,companyId,title:input.title,note:input.note,zone:input.zone,
+      slots:{create:slots},participants:{create:people.map((p,i)=>({name:p,nameKey:keys[i],role:i===0?ParticipantRole.HOST:ParticipantRole.GUEST,userId:i===0?user.id:null,companyMemberId:memberIds.get(keys[i])}))}},include:listInclude});
+    const host=meeting.participants.find(p=>p.role===ParticipantRole.HOST)!;
+    await tx.vote.create({data:{participantId:host.id,choices:{create:meeting.slots.map(s=>({slotId:s.id}))}}});
+    const expiresAt=new Date(Math.max(Date.now()+7*86400000,...slots.map(s=>s.endAt.getTime()+7*86400000)));
+    for(const p of meeting.participants.filter(p=>p.role===ParticipantRole.GUEST))await tx.guestInvite.create({data:{participantId:p.id,expiresAt}});
+    return this.ownerView(await this.ownerMeeting(tx,user.id,meeting.id));
+  });
+ }
+ private async replaceVote(tx:Tx,m:Meeting,participantId:string,raw:unknown){
+   const input=parse(voteSchema,raw);
+   if(m.confirmedSlotId)throw new ConflictException('Встреча уже подтверждена.');
+   if(!m.participants.some(p=>p.id===participantId))throw noMeeting();
+   const choices=[...new Set(input.choices)];
+   if(choices.some(id=>!m.slots.some(s=>s.id===id)))throw new BadRequestException('Ответ не соответствует вариантам этой встречи.');
+   const v=await tx.vote.upsert({where:{participantId},create:{participantId,remember:input.remember},update:{remember:input.remember}});
+   await tx.voteChoice.deleteMany({where:{voteId:v.id}});
+   if(choices.length)await tx.voteChoice.createMany({data:choices.map(slotId=>({voteId:v.id,slotId}))});
+   await tx.meeting.update({where:{id:m.id},data:{updatedAt:new Date()}});
+ }
+ async ownerVote(user:Account,id:string,raw:unknown){
+   return this.db.$transaction(async tx=>{await this.lock(tx,id,user.id);const m=await this.ownerMeeting(tx,user.id,id),host=m.participants.find(p=>p.role===ParticipantRole.HOST)!;await this.replaceVote(tx,m,host.id,raw);return this.ownerView(await this.ownerMeeting(tx,user.id,id))});
+ }
+ async confirm(user:Account,id:string,raw:unknown){
+   const input=parse(confirmSchema,raw);
+   return this.db.$transaction(async tx=>{
+    await this.lock(tx,id,user.id);const m=await this.ownerMeeting(tx,user.id,id);
+    if(m.confirmedSlotId)throw new ConflictException('Встреча уже подтверждена.');
+    const r=rank(m),slot=r.slots.find(s=>s.id===input.slotId);
+    if(!r.complete)throw new ConflictException('Сначала дождитесь всех ответов.');
+    if(!slot||!slot.count)throw new BadRequestException('Этот вариант никому не подходит.');
+    if(slot.count!==r.total&&!input.allowPartial)throw new ConflictException('Не все участники свободны. Подтвердите частичный вариант явно.');
+    await tx.meeting.update({where:{id},data:{confirmedSlotId:slot.id,confirmedAt:new Date()}});
+    return this.ownerView(await this.ownerMeeting(tx,user.id,id));
+   });
+ }
+ async remove(user:Account,id:string){
+   await this.db.$transaction(async tx=>{await this.lock(tx,id,user.id);await this.ownerMeeting(tx,user.id,id);await tx.meeting.update({where:{id},data:{deletedAt:new Date()}})});return {ok:true};
+ }
+ async rotateInvite(user:Account,meetingId:string,participantId:string){
+   return this.db.$transaction(async tx=>{
+    await this.lock(tx,meetingId,user.id);const m=await this.ownerMeeting(tx,user.id,meetingId);
+    if(m.confirmedSlotId)throw new ConflictException('Встреча уже подтверждена.');
+    const p=m.participants.find(p=>p.id===participantId&&p.role===ParticipantRole.GUEST);
+    if(!p)throw noMeeting();
+    const expiresAt=new Date(Math.max(Date.now()+7*86400000,...m.slots.map(s=>s.endAt.getTime()+7*86400000)));
+    await tx.guestInvite.upsert({where:{participantId},create:{participantId,expiresAt},update:{id:randomUUID(),expiresAt,revokedAt:null}});
+    return this.ownerView(await this.ownerMeeting(tx,user.id,meetingId));
+   });
+ }
+ private async guestInvite(tx:Tx,id:string){
+   const inv=await tx.guestInvite.findUnique({where:{id},include:{participant:true}});
+   if(!inv||inv.revokedAt||inv.expiresAt<=new Date()||inv.participant.role!==ParticipantRole.GUEST)throw noInvite();
+   return inv;
+ }
+ private async guestMeeting(tx:Tx,id:string){
+   const inv=await this.guestInvite(tx,id);
+   const meeting=await tx.meeting.findFirst({where:{id:inv.participant.meetingId,deletedAt:null},include:listInclude});
+   if(!meeting)throw noInvite();
+   return {meeting,participant:meeting.participants.find(p=>p.id===inv.participantId)!};
+ }
+ private async guestView(m:Meeting,p:Meeting['participants'][number]){
+  let suggested:string[]|null=null;
+  if(!p.vote&&p.companyMemberId&&m.companyId){
+   const prior=await this.db.vote.findFirst({where:{participant:{companyMemberId:p.companyMemberId,role:ParticipantRole.GUEST,meeting:{companyId:m.companyId,zone:m.zone,deletedAt:null,createdAt:{lt:m.createdAt}}}},include:{choices:{include:{slot:true}}},orderBy:{updatedAt:'desc'}});
+   if(prior?.remember){
+    const pattern=(s:{localDate:string;localStart:string;localEnd:string})=>DateTime.fromISO(s.localDate).weekday+'|'+s.localStart+'|'+s.localEnd;
+    const patterns=new Set(prior.choices.map(c=>pattern(c.slot)));suggested=m.slots.filter(s=>patterns.has(pattern(s))).map(s=>s.id);
+   }
+  }
+  const host=m.participants.find(person=>person.role===ParticipantRole.HOST)!;
+  return {id:m.id,title:m.title,host:host.name,group:m.company?.name||'',note:m.note,zone:m.zone,
+   participant:{id:p.id,name:p.name},slots:m.slots.map(slotView),choices:p.vote?.choices.map(c=>c.slotId)||suggested||[],answered:!!p.vote,remember:p.vote?.remember??(suggested!==null),suggested:suggested!==null,
+   confirmed:m.confirmedSlotId&&m.confirmedAt?{slotId:m.confirmedSlotId,at:m.confirmedAt.toISOString()}:null};
+ }
+ async guest(token:string|undefined){
+   const id=inviteId(token),{meeting,participant}=await this.guestMeeting(this.db,id);return this.guestView(meeting,participant);
+ }
+ async guestVote(token:string|undefined,raw:unknown){
+   const id=inviteId(token);
+   return this.db.$transaction(async tx=>{
+    const inv=await this.guestInvite(tx,id);await this.lock(tx,inv.participant.meetingId);
+    const {meeting,participant}=await this.guestMeeting(tx,id);await this.replaceVote(tx,meeting,participant.id,raw);
+    const next=await this.guestMeeting(tx,id);return this.guestView(next.meeting,next.participant);
+   });
+ }
+}
+@Controller()
+export class MeetingsController{
+ constructor(private readonly service:MeetingsService,private readonly auth:AuthService){}
+ @Get('workspace') async workspace(@Req() req:Request){return this.service.workspace(await this.auth.require(req))}
+ @Post('meetings') async create(@Req() req:Request,@Body() raw:unknown){return this.service.create(await this.auth.require(req),raw)}
+ @Put('meetings/:id/vote') async ownerVote(@Req() req:Request,@Param('id') rawId:string,@Body() raw:unknown){return this.service.ownerVote(await this.auth.require(req),parse(uuid,rawId),raw)}
+ @Post('meetings/:id/confirm') async confirm(@Req() req:Request,@Param('id') rawId:string,@Body() raw:unknown){return this.service.confirm(await this.auth.require(req),parse(uuid,rawId),raw)}
+ @Post('meetings/:id/invites/:participantId/rotate') async rotate(@Req() req:Request,@Param('id') rawId:string,@Param('participantId') rawParticipant:string){return this.service.rotateInvite(await this.auth.require(req),parse(uuid,rawId),parse(uuid,rawParticipant))}
+ @Delete('meetings/:id') async remove(@Req() req:Request,@Param('id') rawId:string){return this.service.remove(await this.auth.require(req),parse(uuid,rawId))}
+ @Get('guest') async guest(@Req() req:Request){return this.service.guest(guestToken(req))}
+ @Put('guest/vote') async guestVote(@Req() req:Request,@Body() raw:unknown){return this.service.guestVote(guestToken(req),raw)}
+}
+@Module({imports:[AuthModule],providers:[MeetingsService],controllers:[MeetingsController]})
+export class MeetingsModule{}

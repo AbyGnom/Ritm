@@ -7,3 +7,6 @@ visual/mascot-sprites/
 *.blend1
 .DS_Store
 Thumbs.db
+backend/dist/
+backend/.data/
+backend/coverage/

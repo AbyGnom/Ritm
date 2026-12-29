@@ -1,0 +1,46 @@
+import 'reflect-metadata';
+import { Controller, Get, Module, ServiceUnavailableException } from '@nestjs/common';
+import { NestFactory } from '@nestjs/core';
+import type { Request, Response, NextFunction } from 'express';
+import express from 'express';
+import { readFileSync } from 'node:fs';
+import { resolve } from 'node:path';
+import { DatabaseModule } from './database.module';
+import { PrismaService } from './prisma.service';
+import { AuthModule } from './auth.module';
+import { MeetingsModule } from './meetings.module';
+@Controller()
+class HealthController { constructor(private readonly db:PrismaService){} @Get('health') async health(){try{await this.db.$queryRaw`SELECT 1`;return {ok:true,version:'0.1.0'}}catch{throw new ServiceUnavailableException('База данных недоступна.')}} }
+@Module({imports:[DatabaseModule,AuthModule,MeetingsModule],controllers:[HealthController]})
+class AppModule{}
+async function bootstrap(){
+ if(!process.env.DATABASE_URL)throw Error('DATABASE_URL is required');
+ if(!process.env.INVITE_SECRET||process.env.INVITE_SECRET.length<32)throw Error('Set INVITE_SECRET to a unique random secret of at least 32 characters');
+ if(process.env.NODE_ENV==='production'&&!process.env.PUBLIC_ORIGIN)throw Error('PUBLIC_ORIGIN is required in production');
+ const app=await NestFactory.create(AppModule,{bodyParser:false});
+ app.setGlobalPrefix('api/v1');app.enableShutdownHooks();
+ const server=app.getHttpAdapter().getInstance() as express.Express;
+ server.disable('x-powered-by');
+ // Public frontend files are explicitly allowlisted. Never expose source, .env, DB or node_modules.
+ server.use((req:Request,res:Response,next:NextFunction)=>{
+   res.setHeader('X-Content-Type-Options','nosniff');res.setHeader('Referrer-Policy','no-referrer');res.setHeader('X-Frame-Options','DENY');
+   if(req.path.startsWith('/api/'))res.setHeader('Cache-Control','no-store');
+   if(['POST','PUT','PATCH','DELETE'].includes(req.method)){
+    const expected=process.env.PUBLIC_ORIGIN||req.protocol+'://'+req.get('host');
+    if(req.get('sec-fetch-site')==='cross-site'||(req.get('origin')&&req.get('origin')!==expected)){res.status(403).json({message:'Источник запроса запрещён.'});return}
+    if(req.method!=='DELETE'&&!req.is('application/json')){res.status(415).json({message:'Требуется JSON.'});return}
+   }
+   next()
+ });
+ server.use(express.json({limit:'64kb'}));
+ const root=resolve(process.env.FRONTEND_DIR||resolve(__dirname,'../..'));
+ for(const path of ['css','js','assets'])server.use('/'+path,express.static(resolve(root,path),{dotfiles:'deny',index:false,fallthrough:false}));
+ server.get('/logo.svg',(_req,res)=>res.sendFile(resolve(root,'logo.svg')));
+ server.get(['/', '/index.html'],(_req,res)=>{
+    const html=readFileSync(resolve(root,'index.html'),'utf8').replace('</head>','<meta name="ritm-backend" content="/api/v1">\n</head>');
+    res.setHeader('Cache-Control','no-store');res.type('html').send(html);
+ });
+ const listenHost=process.env.HOST||'127.0.0.1',port=Number(process.env.PORT||3100);
+ await app.listen(port,listenHost);console.log('Ritm test server: http://'+listenHost+':'+port);
+}
+bootstrap().catch(e=>{console.error(e instanceof Error?e.message:'Server failed');process.exit(1)});

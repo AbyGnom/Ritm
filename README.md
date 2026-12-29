@@ -95,3 +95,7 @@
 - Company chat has a compact meeting HUD with live vote count, direct voting for the selected local participant, and results. Confirmation replaces the poll status with the agreed time.
 - Share structured poll/result cards from meeting history, the composer picker, or meeting results; cards reference the actual meeting, never a copied result. Deleted meetings retain their title without a broken vote link.
 - The composer can publish a highlighted announcement; poll sharing keeps any text draft. Opening and closing the meeting picker, card entrances, and progress indicators respect the existing motion mode. All delivery remains local to the browser.
+
+## Stage 1 backend preview (branch backend/phase-1)
+
+NestJS + PostgreSQL + Prisma server and existing frontend integration live in the separate preview branch. See [BACKEND.md](BACKEND.md) for Windows setup, API, privacy model, test commands, and what remains before public hosting. Nothing in this branch is merged into the GitHub Pages production branch.

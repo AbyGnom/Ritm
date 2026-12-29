@@ -1,0 +1,24 @@
+/* Scoped preview UI. The public GitHub Pages prototype is unchanged. */
+.server-account{font-size:13px;font-weight:650;min-height:40px;padding:8px 11px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:145px}
+.server-auth{max-width:540px;margin:0 auto}
+.server-auth .page-intro{margin-bottom:20px}
+.server-auth-card{display:grid;gap:17px}
+.server-auth-tabs{display:grid;grid-template-columns:1fr 1fr;gap:0;border-bottom:1px solid var(--subline)}
+.server-auth-tabs .btn{border:0;border-bottom:2px solid transparent;background:transparent}
+.server-auth-tabs .btn[aria-pressed=true]{border-bottom-color:var(--accent);color:var(--accent)}
+.server-auth .error:empty,.server-guest .error:empty{display:none}
+.server-invites{display:grid;gap:13px;margin-top:18px}
+.server-invite{display:grid;gap:7px;min-width:0;padding:13px 0;border-bottom:1px solid var(--subline)}
+.server-invite:last-child{border-bottom:0}
+.server-invite-head{display:flex;align-items:center;justify-content:space-between;gap:8px}
+.server-invite-head strong{font-size:15px;overflow-wrap:anywhere}
+.server-invite .copy-row{min-width:0}
+.server-invite .input{min-width:0}
+.server-invite .copy-row .btn{white-space:nowrap}
+.server-guest-name{display:flex;align-items:center;gap:11px;padding:12px;border:1px solid var(--subline);background:var(--soft)}
+.server-guest-name strong{overflow-wrap:anywhere}
+.server-guest-status{padding:12px 14px;background:var(--mint);color:var(--mint-ink);font-weight:600;line-height:1.5}
+.server-guest .vote-option .small{display:block}
+.server-preview-banner{font-size:13px;color:var(--muted);line-height:1.5}
+.server-status[data-error=true]{color:var(--danger)}
+@media(max-width:650px){.server-account{max-width:72px;font-size:12px;padding:7px 8px;min-height:36px}.server-invite .copy-row{grid-template-columns:minmax(0,1fr) auto}.server-invite .copy-row .btn{padding:8px 10px}.server-auth .card{padding:18px}}

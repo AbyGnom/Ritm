@@ -1,0 +1,18 @@
+services:
+  db:
+    image: postgres:17-alpine
+    environment:
+      POSTGRES_DB: ritm
+      POSTGRES_USER: ritm
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?Set a local database password in backend/.env}
+    ports:
+      - "127.0.0.1:5432:5432"
+    volumes:
+      - ritm_pg_data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ritm -d ritm"]
+      interval: 3s
+      timeout: 3s
+      retries: 20
+volumes:
+  ritm_pg_data:

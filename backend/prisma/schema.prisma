@@ -1,0 +1,162 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+enum MemberRole {
+  OWNER
+  MEMBER
+}
+
+enum ParticipantRole {
+  HOST
+  GUEST
+}
+
+model User {
+  id           String             @id @default(uuid()) @db.Uuid
+  email        String             @unique
+  name         String
+  passwordHash String
+  createdAt    DateTime           @default(now())
+  sessions     Session[]
+  identities   ExternalIdentity[]
+  companies    Company[]
+  memberships  CompanyMember[]
+  meetings     Meeting[]
+  participants MeetingParticipant[]
+}
+
+model ExternalIdentity {
+  id             String   @id @default(uuid()) @db.Uuid
+  userId         String   @db.Uuid
+  user           User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  provider       String
+  externalUserId String
+  createdAt      DateTime @default(now())
+  @@unique([provider, externalUserId])
+  @@unique([userId, provider])
+}
+
+model Session {
+  tokenHash String   @id
+  userId    String   @db.Uuid
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  expiresAt DateTime
+  createdAt DateTime @default(now())
+  @@index([userId])
+  @@index([expiresAt])
+}
+
+model Company {
+  id         String          @id @default(uuid()) @db.Uuid
+  ownerId    String          @db.Uuid
+  owner      User            @relation(fields: [ownerId], references: [id])
+  name       String
+  nameKey    String
+  createdAt  DateTime        @default(now())
+  members    CompanyMember[]
+  meetings   Meeting[]
+  @@unique([ownerId, nameKey])
+}
+
+model CompanyMember {
+  id        String     @id @default(uuid()) @db.Uuid
+  companyId String     @db.Uuid
+  company   Company    @relation(fields: [companyId], references: [id], onDelete: Cascade)
+  userId    String?    @db.Uuid
+  user      User?      @relation(fields: [userId], references: [id])
+  name      String
+  nameKey   String
+  role      MemberRole @default(MEMBER)
+  createdAt DateTime   @default(now())
+  participants MeetingParticipant[]
+  @@unique([companyId, nameKey])
+  @@index([userId])
+}
+
+model Meeting {
+  id              String               @id @default(uuid()) @db.Uuid
+  ownerId         String               @db.Uuid
+  owner           User                 @relation(fields: [ownerId], references: [id])
+  companyId       String?              @db.Uuid
+  company         Company?             @relation(fields: [companyId], references: [id])
+  title           String
+  note            String               @default("")
+  zone            String
+  createdAt       DateTime             @default(now())
+  updatedAt       DateTime             @updatedAt
+  deletedAt       DateTime?
+  confirmedSlotId String?              @db.Uuid
+  confirmedSlot   MeetingSlot?         @relation("ConfirmedSlot", fields: [confirmedSlotId], references: [id])
+  confirmedAt     DateTime?
+  slots           MeetingSlot[]        @relation("MeetingSlots")
+  participants    MeetingParticipant[]
+  @@index([ownerId, deletedAt])
+  @@index([companyId])
+}
+
+model MeetingSlot {
+  id          String       @id @default(uuid()) @db.Uuid
+  meetingId   String       @db.Uuid
+  meeting     Meeting      @relation("MeetingSlots", fields: [meetingId], references: [id], onDelete: Cascade)
+  localDate   String
+  localStart  String
+  localEnd    String
+  startAt     DateTime
+  endAt       DateTime
+  confirmedBy Meeting[]    @relation("ConfirmedSlot")
+  choices     VoteChoice[]
+  @@unique([meetingId, startAt, endAt])
+  @@index([meetingId, startAt])
+}
+
+model MeetingParticipant {
+  id              String          @id @default(uuid()) @db.Uuid
+  meetingId       String          @db.Uuid
+  meeting         Meeting         @relation(fields: [meetingId], references: [id], onDelete: Cascade)
+  companyMemberId String?         @db.Uuid
+  companyMember   CompanyMember?  @relation(fields: [companyMemberId], references: [id])
+  userId          String?         @db.Uuid
+  user            User?           @relation(fields: [userId], references: [id])
+  name            String
+  nameKey         String
+  role            ParticipantRole
+  vote            Vote?
+  invite          GuestInvite?
+  @@unique([meetingId, nameKey])
+  @@index([userId])
+}
+
+model GuestInvite {
+  id            String             @id @default(uuid()) @db.Uuid
+  participantId String             @unique @db.Uuid
+  participant   MeetingParticipant @relation(fields: [participantId], references: [id], onDelete: Cascade)
+  createdAt     DateTime           @default(now())
+  expiresAt     DateTime
+  revokedAt     DateTime?
+  @@index([expiresAt])
+}
+
+model Vote {
+  id             String             @id @default(uuid()) @db.Uuid
+  participantId  String             @unique @db.Uuid
+  participant    MeetingParticipant @relation(fields: [participantId], references: [id], onDelete: Cascade)
+  createdAt      DateTime           @default(now())
+  updatedAt      DateTime           @updatedAt
+  remember       Boolean            @default(false)
+  choices        VoteChoice[]
+}
+
+model VoteChoice {
+  voteId String      @db.Uuid
+  slotId String      @db.Uuid
+  vote   Vote        @relation(fields: [voteId], references: [id], onDelete: Cascade)
+  slot   MeetingSlot @relation(fields: [slotId], references: [id], onDelete: Cascade)
+  @@id([voteId, slotId])
+  @@index([slotId])
+}
