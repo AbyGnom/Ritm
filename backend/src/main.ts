@@ -9,9 +9,10 @@ import { DatabaseModule } from './database.module';
 import { PrismaService } from './prisma.service';
 import { AuthModule } from './auth.module';
 import { MeetingsModule } from './meetings.module';
+import { CompaniesModule } from './companies.module';
 @Controller()
-class HealthController { constructor(private readonly db:PrismaService){} @Get('health') async health(){try{await this.db.$queryRaw`SELECT 1`;return {ok:true,version:'0.1.0'}}catch{throw new ServiceUnavailableException('База данных недоступна.')}} }
-@Module({imports:[DatabaseModule,AuthModule,MeetingsModule],controllers:[HealthController]})
+class HealthController { constructor(private readonly db:PrismaService){} @Get('health') async health(){try{await this.db.$queryRaw`SELECT 1`;return {ok:true,version:'0.2.0'}}catch{throw new ServiceUnavailableException('База данных недоступна.')}} }
+@Module({imports:[DatabaseModule,AuthModule,MeetingsModule,CompaniesModule],controllers:[HealthController]})
 class AppModule{}
 async function bootstrap(){
  if(!process.env.DATABASE_URL)throw Error('DATABASE_URL is required');

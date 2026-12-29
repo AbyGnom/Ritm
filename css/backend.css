@@ -107,3 +107,67 @@ body:not([data-view=home]) .server-guest .page-intro h1{
  .guest-next .btn{width:100%;justify-content:center}
  .guest-results{scroll-margin-top:76px}
 }
+
+/* Phase 2: the existing chat language, now backed by real membership. */
+.chat-connection{display:inline-flex;align-items:center;gap:7px;white-space:nowrap;font-size:12px;color:var(--muted)}
+.chat-connection i{display:block;width:7px;height:7px;background:var(--muted);border-radius:50%;transition:background .3s ease}
+.chat-connection[data-online=true] i{background:var(--blue-text)}
+.chat-platform,.platform-tag{display:inline-flex;align-items:center;font-size:10px;font-weight:600;line-height:1.5;padding:1px 5px;border:1px solid var(--subline);color:var(--muted);white-space:nowrap}
+.platform-tags{display:flex;flex-wrap:wrap;gap:4px;margin-top:3px}
+.company-person{padding:10px 0;border-bottom:1px solid var(--subline);min-width:0}
+.company-person:last-of-type{border-bottom:0}
+.company-person .member-row{border:0;padding:0;align-items:flex-start}
+.company-person-copy{display:grid;min-width:0;gap:3px}
+.company-person-copy b,.company-person-copy p{overflow-wrap:anywhere}
+.company-access-actions{display:flex;justify-content:flex-end;margin-left:42px}
+.company-access-actions .btn{min-height:32px;text-align:right;font-size:12px}
+.company-join-link{margin:8px 0 0;padding:10px;border:1px solid var(--subline);min-width:0;background:var(--soft)}
+.company-join-link input{min-width:0;width:100%;font-size:12px}
+.company-join-link .btn{justify-self:start}
+.company-access-help{margin-top:12px;line-height:1.55}
+.chat-load-older{align-self:center;flex:none;margin-bottom:4px}
+.chat-compose #chat-announce-toggle[hidden]{display:none}
+.member-meeting-grid{display:grid;grid-template-columns:minmax(0,1.1fr) minmax(0,1fr);gap:24px;align-items:start}
+.member-meeting-grid .guest-results{margin-top:0}
+.profile-platforms{display:flex;flex-wrap:wrap;gap:8px;margin:9px 0 12px}
+.profile-platform{border:1px solid var(--subline);padding:8px 10px;display:flex;gap:7px;min-width:100px;align-items:center;transition:border-color .25s ease,background .25s ease}
+.profile-platform:has(input:checked){border-color:var(--blue-text);background:var(--mint)}
+.notice-inbox-button{position:relative;text-decoration:none;flex:none}
+.notice-number{position:absolute;top:-6px;right:-6px;min-width:17px;height:17px;display:grid;place-items:center;padding:0 3px;background:var(--accent);color:var(--bg);font-size:10px;font-weight:700;line-height:1}
+.notice-number[hidden]{display:none}
+.inbox-list{max-width:900px;margin-inline:auto;padding-block:4px}
+.inbox-row{display:flex;gap:12px;align-items:center;padding:15px 0;border-bottom:1px solid var(--subline);min-width:0}
+.inbox-row:last-child{border-bottom:0}
+.inbox-row.unread .inbox-mark{color:var(--accent);background:var(--soft)}
+.inbox-mark{flex:none;width:38px;height:38px;display:grid;place-items:center;border:1px solid var(--subline);color:var(--muted)}
+.inbox-copy{flex:1;min-width:0;display:grid;gap:4px;overflow-wrap:anywhere}
+.inbox-copy p{line-height:1.45}
+.inbox-copy time{color:var(--muted)}
+.inbox-row .btn{flex:none}
+@media(max-width:850px){.member-meeting-grid{grid-template-columns:1fr}}
+@media(max-width:650px){
+ .topbar .notice-inbox-button{width:34px;min-width:34px;height:34px}
+ .topbar .bar-actions{gap:5px}
+ .topbar .server-account{max-width:56px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+ .chat-header{flex-wrap:nowrap;align-items:center}
+ .chat-header .chat-title{flex:1;min-width:0}
+ .chat-connection{font-size:11px}
+ .inbox-row{gap:9px;padding:12px 0;align-items:flex-start}
+ .inbox-mark{width:30px;height:30px}
+ .inbox-row .btn{font-size:12px;min-height:34px;padding:7px 8px}
+ .company-person .badge{font-size:11px;white-space:nowrap}
+}
+@media(max-width:360px){.topbar .server-account{max-width:44px;font-size:11px;padding-inline:5px}.topbar .bar-actions{gap:3px}.chat-connection{white-space:normal}}
+.server-account-icon{display:none}
+.server-account-text{display:block;max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+@media(max-width:650px){
+ .topbar .bar-actions .server-account{display:inline-flex!important;justify-content:center;align-items:center;width:34px;min-width:34px;max-width:34px;height:34px;min-height:34px;padding:0}
+ .server-account-icon{display:grid;place-items:center}
+ .server-account-text{display:none}
+ .topbar .bar-actions .icon-btn{width:34px;height:34px}
+}
+.guest-company-tip{margin:0 0 15px;line-height:1.55}
+@media(max-width:360px){
+ .inbox-row{display:grid;grid-template-columns:30px minmax(0,1fr);column-gap:9px;row-gap:7px}
+ .inbox-row .btn{grid-column:2;justify-self:start}
+}

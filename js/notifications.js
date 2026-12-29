@@ -7,7 +7,11 @@
   'meeting.created':p=>({tone:'success',icon:'calendar',title:'Встреча создана',body:clean(p.meeting),meta:p.total?'Участников: '+p.total+' · можно отправить приглашение':'Приглашение готово',action:p.href?'К встрече':null,href:p.href}),
   'vote.received':p=>({tone:'success',icon:'vote',title:p.updated?'Ответ обновлён':'Новый ответ',body:[clean(p.person,60),clean(p.meeting,100)].filter(Boolean).join(' · '),meta:p.answered===p.total?'Все участники ответили':p.answered+' из '+p.total+' ответили',action:p.href?'К встрече':null,href:p.href,duration:5600,progress:[p.answered,p.total]}),
   'vote.saved':p=>({tone:'success',icon:'check',title:p.updated?'Ответ обновлён':'Ответ сохранён',body:clean(p.meeting),meta:p.local?'Ответ учтён в результатах встречи':'Передайте ссылку с ответом организатору'}),
-  'meeting.confirmed':p=>({tone:'success',icon:'calendar-check',title:'Встреча подтверждена',body:clean(p.meeting),meta:clean(p.when)}),
+  'meeting.confirmed':p=>({tone:'success',icon:'calendar-check',title:'Встреча подтверждена',body:clean(p.meeting),meta:clean(p.when),action:p.href?'К встрече':null,href:p.href}),
+  'chat.message':p=>({tone:'neutral',icon:'info',title:'Сообщение в компании',body:[clean(p.person,40),clean(p.body,110)].filter(Boolean).join(': '),meta:clean(p.company,60),action:'В чат',href:p.href}),
+  'chat.announcement':p=>({tone:'success',icon:'info',title:'Новый анонс',body:clean(p.body,140),meta:clean(p.company,60),action:'В чат',href:p.href}),
+  'chat.poll':p=>({tone:'success',icon:'vote',title:'Голосование в чате',body:clean(p.body,140),meta:clean(p.company,60),action:'В чат',href:p.href}),
+  'company.joined':p=>({tone:'success',icon:'check',title:'Новый участник компании',body:clean(p.person,60),meta:clean(p.company,60),action:'В чат',href:p.href}),
   'meeting.deleted':p=>({tone:'neutral',icon:'trash',title:'Встреча удалена',body:clean(p.meeting),meta:'Из этого браузера'}),
   'copy.success':p=>({tone:'success',icon:'copy',title:'Скопировано',body:clean(p.body)||'Можно вставить в чат'}),
   'error':p=>({tone:'error',icon:'alert',title:p.title||'Не удалось выполнить действие',body:clean(p.message,220),duration:8000}),
@@ -17,7 +21,7 @@
   const event=(TYPES[type]||TYPES.info)(payload);
   event.type=type;
   // Only app-local hash destinations are accepted; text is always assigned via textContent.
-  if(typeof event.href!=='string'||!/^#(?:results|meetings|groups)(?:\/[a-zA-Z0-9-]{1,80})?$/.test(event.href)){delete event.href;delete event.action}
+  if(typeof event.href!=='string'||!/^#(?:results|meetings|groups|group)(?:\/[a-zA-Z0-9-]{1,80})?$/.test(event.href)){delete event.href;delete event.action}
   return event;
  }
  function changedVotes(before,after){

@@ -29,6 +29,9 @@ model User {
   memberships  CompanyMember[]
   meetings     Meeting[]
   participants MeetingParticipant[]
+  platforms    String[]           @default([])
+  bio          String             @default("")
+  notifications Notification[]
 }
 
 model ExternalIdentity {
@@ -61,6 +64,7 @@ model Company {
   createdAt  DateTime        @default(now())
   members    CompanyMember[]
   meetings   Meeting[]
+  messages   CompanyMessage[]
   @@unique([ownerId, nameKey])
 }
 
@@ -75,7 +79,11 @@ model CompanyMember {
   role      MemberRole @default(MEMBER)
   createdAt DateTime   @default(now())
   participants MeetingParticipant[]
+  joinId       String?    @unique @db.Uuid
+  joinExpiresAt DateTime?
+  messages      CompanyMessage[]
   @@unique([companyId, nameKey])
+  @@unique([companyId, userId])
   @@index([userId])
 }
 
@@ -97,6 +105,7 @@ model Meeting {
   confirmedAt     DateTime?
   slots           MeetingSlot[]        @relation("MeetingSlots")
   participants    MeetingParticipant[]
+  messages        CompanyMessage[]
   @@index([ownerId, deletedAt])
   @@index([companyId])
 }
@@ -162,4 +171,41 @@ model VoteChoice {
   slot   MeetingSlot @relation(fields: [slotId], references: [id], onDelete: Cascade)
   @@id([voteId, slotId])
   @@index([slotId])
+}
+
+enum MessageKind {
+  TEXT
+  ANNOUNCEMENT
+  POLL
+}
+
+model CompanyMessage {
+  id         String       @id @default(uuid()) @db.Uuid
+  companyId  String       @db.Uuid
+  company    Company      @relation(fields: [companyId], references: [id], onDelete: Cascade)
+  authorId   String       @db.Uuid
+  author     CompanyMember @relation(fields: [authorId], references: [id], onDelete: Restrict)
+  clientId   String       @db.Uuid
+  authorUserId String     @db.Uuid
+  authorName String
+  kind       MessageKind
+  text       String       @default("")
+  meetingId  String?      @db.Uuid
+  meeting    Meeting?     @relation(fields: [meetingId], references: [id], onDelete: SetNull)
+  title      String       @default("")
+  createdAt  DateTime     @default(now())
+  @@unique([authorId, clientId])
+  @@index([companyId, createdAt, id])
+}
+
+model Notification {
+  id          String    @id @default(uuid()) @db.Uuid
+  recipientId String    @db.Uuid
+  recipient   User      @relation(fields: [recipientId], references: [id], onDelete: Cascade)
+  kind        String
+  payload     Json
+  createdAt   DateTime  @default(now())
+  readAt      DateTime?
+  @@index([recipientId, createdAt])
+  @@index([recipientId, readAt])
 }

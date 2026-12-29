@@ -4,13 +4,15 @@ const M=RitmModel, app=document.querySelector('#app'),B=window.RitmBackend,serve
 let state=server?M.empty():M.read(localStorage),draft=null,lastRoute='',guestReceipt=state.lastReceipt||null;
 let account=null,authRegister=false,authTarget='#create',workspaceSeq=0,busy=0,serverReady=!server,serverFailure='',guestData=null,guestRouteToken=null,guestError='',guestLoading=false,guestSeq=0,guestSaved=false,workspaceLoaded=!server;
 let joinRouteToken=null,joinData=null,joinError='',joinLoading=false,joinSeq=0,guestResultsOpen=false,guestPollBusy=false;
-const openedPersonal=new Set();
+const openedPersonal=new Set(),companyLinks=new Map();
+ let companyPreviewToken=null,companyPreviewData=null,companyPreviewError='',companyPreviewLoading=false,noticeInbox={items:[],unread:0},noticeWho=null,noticeBusy=false,noticeSeen=new Set();
+ const platforms={steam:'Steam',discord:'Discord',telegram:'Telegram'};
 const guestViews=new Set(['guest','join']);
 const esc=v=>String(v??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const icons={
  moon:'<path d="M20 15.2A8.3 8.3 0 0 1 8.8 4 8.8 8.8 0 1 0 20 15.2Z"/>',
  sun:'<circle cx="12" cy="12" r="4"/><path d="M12 2v2m0 16v2M2 12h2m16 0h2M4.9 4.9l1.4 1.4m11.4 11.4 1.4 1.4m0-14.2-1.4 1.4M6.3 17.7l-1.4 1.4"/>',
- plus:'<path d="M12 5v14M5 12h14"/>', calendar:'<rect x="3" y="5" width="18" height="16" rx="3"/><path d="M7 3v4m10-4v4M3 10h18m-13 5h3m3 0h3"/>',
+ plus:'<path d="M12 5v14M5 12h14"/>', account:'<circle cx="12" cy="8" r="3.4"/><path d="M5 21v-2a7 7 0 0 1 14 0v2"/>',bell:'<path d="M18 8a6 6 0 0 0-12 0c0 7-3 7-3 9h18c0-2-3-2-3-9M10 21h4"/>', calendar:'<rect x="3" y="5" width="18" height="16" rx="3"/><path d="M7 3v4m10-4v4M3 10h18m-13 5h3m3 0h3"/>',
  people:'<circle cx="9" cy="8" r="3"/><path d="M3 20v-2a6 6 0 0 1 12 0v2m1-15a3 3 0 0 1 0 6m5 9v-2a5 5 0 0 0-3-4.6"/>',
  home:'<path d="m3 11 9-8 9 8v9H3zM9 20v-6h6v6"/>',
  check:'<path d="m5 12 4 4L19 6"/>', link:'<path d="m10 13 4-4m-6 7-2 2a4 4 0 0 1-5-5l4-4a4 4 0 0 1 5 0m4 6a4 4 0 0 0 5 0l4-4a4 4 0 0 0-5-5l-2 2"/>',
@@ -53,12 +55,13 @@ function pulseNavigation(){
  const names=['Свой ритм','Предложить','Совпасть','Повторить'];
  return '<nav class="pulse-rail" aria-label="Слайды главной">'+names.map((name,i)=>'<button type="button" data-pulse-go="'+i+'" aria-label="Слайд '+(i+1)+': '+name+'" title="'+name+'" aria-current="'+(i===0)+'"><span></span><small>0'+(i+1)+'</small></button>').join('')+'</nav>';
 }
-function layout(content,view,guest=false){
+function noticeButton(){return '<a class="icon-btn notice-inbox-button" href="#notifications" aria-label="Уведомления'+(noticeInbox.unread?', непрочитанных '+noticeInbox.unread:'')+'" title="Уведомления">'+icon('bell',20)+'<span class="notice-number" '+(noticeInbox.unread?'':'hidden')+'>'+Math.min(99,noticeInbox.unread)+(noticeInbox.unread>99?'+':'')+'</span></a>'}
+ function layout(content,view,guest=false){
  const nav=[['home','Главная','home'],['meetings','Мои встречи','calendar'],['groups','Компании','people']];
  const active=view==='create'||view==='results'||view==='response'?'meetings':view==='group'?'groups':view;
  const links=nav.map(([key,label])=>'<a href="#'+key+'" class="'+(active===key?'active':'')+'" '+(active===key?'aria-current="page"':'')+'>'+label+'</a>').join('');
  const mobile=nav.map(([key,label,i])=>'<a href="#'+key+'" class="'+(active===key?'active':'')+'" '+(active===key?'aria-current="page"':'')+'>'+icon(i,20)+label+'</a>').join('');
- return '<div class="wrap"><header class="topbar '+(guest?'guest-header':'')+'">'+logo()+'<nav class="nav" aria-label="Основное меню">'+links+'<span class="nav-marker" aria-hidden="true"></span></nav><div class="bar-actions">'+(!guest&&!server?hookPreviewButton():'')+motionButton()+themeButton()+(server&&!guest?btn(account?esc(account.name):'Войти','#account','server-account sm'):'')+(!guest?btn(icon('plus',18)+' Встреча','#create','primary sm'):'')+'</div></header><main id="main">'+content+'</main><footer class="footer">'+logo()+'<span>Встречайтесь чаще. Планируйте меньше.</span><span>'+ (server?'Серверная тестовая версия · этап 1':'Прототип · данные хранятся в браузере') +'</span>'+''+'</footer></div>'+(!guest?'<nav class="mobile-nav" aria-label="Мобильное меню">'+mobile+'</nav>':'')+(view==='home'?pulseNavigation():'')
+ return '<div class="wrap"><header class="topbar '+(guest?'guest-header':'')+'">'+logo()+'<nav class="nav" aria-label="Основное меню">'+links+'<span class="nav-marker" aria-hidden="true"></span></nav><div class="bar-actions">'+(!guest&&!server?hookPreviewButton():'')+motionButton()+themeButton()+(server&&account&&!guest?noticeButton():'')+(server&&!guest?'<a class="btn server-account sm" href="#account" aria-label="'+(account?'Мой аккаунт':'Войти')+'"><span class="server-account-icon">'+icon('account',19)+'</span><span class="server-account-text">'+esc(account?.name||'Войти')+'</span></a>':'')+(!guest?btn(icon('plus',18)+' Встреча','#create','primary sm'):'')+'</div></header><main id="main">'+content+'</main><footer class="footer">'+logo()+'<span>Встречайтесь чаще. Планируйте меньше.</span><span>'+ (server?'Серверная тестовая версия · этап 2':'Прототип · данные хранятся в браузере') +'</span>'+''+'</footer></div>'+(!guest?'<nav class="mobile-nav" aria-label="Мобильное меню">'+mobile+'</nav>':'')+(view==='home'?pulseNavigation():'')
 }
 function intro(eyebrow,title,description,cta=''){
  const kind=route().view,withHero=['meetings','groups','group','create','results'].includes(kind);
@@ -113,7 +116,7 @@ function home(){
  </div>`;
 }
 function meetingRow(m,share=false){
- const r=M.rank(m),s=m.confirmed?m.slots.find(x=>x.id===m.confirmed.slotId):null;
+ const r=m.memberOnly?m.aggregate:M.rank(m),s=m.confirmed?m.slots.find(x=>x.id===m.confirmed.slotId):null;
  return '<article class="meeting-row"><div><div class="status-line">'+badge(m.confirmed?'Подтверждена':r.complete?'Все ответили':'Ждём ответы',m.confirmed||r.complete?'mint':'yellow')+(m.example?badge('Пример','lav'):'')+'</div><h3>'+esc(m.title)+'</h3><p>'+esc(m.group||'Разовая встреча')+' · '+(s?esc(dateLabel(s.date)+' · '+time(s)):r.answered+' из '+r.total+' ответили')+'</p><div class="meter" aria-label="Ответили '+r.answered+' из '+r.total+'"><span style="width:'+Math.round(r.answered/r.total*100)+'%"></span></div></div>'+(share?'<div class="company-meeting-actions">'+btn(m.confirmed?'Посмотреть':'Открыть','#results/'+m.id,'sm')+'<button type="button" class="btn sm" data-chat-share="'+esc(m.id)+'" aria-label="'+(m.confirmed?'Опубликовать итог':'Отправить голосование')+' в чат: '+esc(m.title)+'">В чат</button></div>':btn(m.confirmed?'Посмотреть':'Открыть','#results/'+m.id,'sm'))+'</article>'
 }
 function meetings(){
@@ -128,6 +131,7 @@ function newDraft(group){
 }
 function slotHtml(s,i){return '<div class="slot-row" data-slot data-preferred="'+(s.preferred?'1':'0')+'"><div class="field"><label for="date-'+i+'">Дата</label><input id="date-'+i+'" aria-label="Дата варианта '+(i+1)+'" type="date" min="'+M.today()+'" value="'+esc(s.date)+'" required></div><div class="field"><label for="start-'+i+'">Начало</label><input id="start-'+i+'" aria-label="Начало варианта '+(i+1)+'" type="time" value="'+esc(s.start)+'" required></div><div class="field"><label for="end-'+i+'">Конец</label><input id="end-'+i+'" aria-label="Конец варианта '+(i+1)+'" type="time" value="'+esc(s.end)+'" required></div><button type="button" class="remove-slot" data-action="remove-slot" data-index="'+i+'" aria-label="Удалить вариант '+(i+1)+'" '+(draft.slots.length===1?'disabled':'')+'>'+icon('x',18)+'</button></div>'}
 function create(groupId){
+ if(server&&groupId&&getGroup(groupId)?.role!=='owner')return fallback('Новые встречи в этой компании создаёт организатор.');
  if(!draft)draft=newDraft(getGroup(groupId));
  return intro('Новая встреча','Когда соберёмся?','Выберите несколько вариантов, которые удобны вам. Друзьям останется только отметить, когда они свободны.')+'<div class="grid-2 workspace-layout create-workspace"><form id="create-form" class="card raised stack form-panel"><h2>Детали встречи</h2><div class="field"><label for="title">Название встречи</label><input id="title" name="title" maxlength="100" placeholder="Например, вечер Dota 2" required value="'+esc(draft.title)+'"></div><div class="grid-even"><div class="field"><label for="host">Ваше имя</label><input id="host" name="host" maxlength="40" placeholder="Илья" required '+(server?'readonly':'')+' value="'+esc(draft.host)+'"></div><div class="field"><label for="group">Название компании (необязательно)</label><input id="group" name="group" maxlength="60" placeholder="Пати на вечер" value="'+esc(draft.group)+'"></div></div><div class="field"><label for="guests">Кого зовём?</label><textarea id="guests" name="guests" placeholder="Катя, Мария, Дима" required maxlength="'+(server?2100:650)+'">'+esc(draft.guests)+'</textarea><span class="small">Имена через запятую или с новой строки. Максимум '+(server?50:15)+'. Себя добавлять не нужно.</span></div><div class="field"><label for="note">Детали (необязательно)</label><textarea id="note" name="note" maxlength="300" placeholder="Где, во что играем или повод">'+esc(draft.note)+'</textarea></div><div class="form-section"><h2>Варианты времени</h2><p class="muted small" style="margin-bottom:13px">Часовой пояс организатора: '+esc(M.zone())+'. Вы свободны во всех предложенных вариантах; позже свой голос можно изменить.</p><div id="slot-list" class="stack-tight">'+draft.slots.map(slotHtml).join('')+'</div>'+(draft.slots.some(s=>s.preferred)?'<p class="small" style="margin-top:8px">Подставили прошлые варианты на следующую неделю, включая подтверждённое время.</p>':'')+'<div class="actions" style="margin-top:12px">'+action(icon('plus',18)+' Добавить вариант','add-slot','sm')+action('Вечера выходных','weekend','sm soft')+'</div></div><div class="hint">'+icon('lock',18)+' '+(server?'Одна ссылка для всей компании. Гости выбирают своё имя; личное расписание не требуется.':'В ссылке будут имена, описание и варианты этой встречи. Личное расписание не требуется.')+'</div><div id="form-error" class="error" role="alert"></div><button class="btn primary block" type="submit">Создать приглашение</button></form><aside class="stack workspace-guide"><section class="card mint"><div class="step-icon">'+icon('link')+'</div><h2>Никаких аккаунтов</h2><p style="margin-top:9px">'+(server?'Отправьте одну ссылку в общий чат. Каждый выбирает своё имя и отмечает удобное время.':'Скопируйте приглашение, отправьте в чат компании. Каждый выбирает своё имя и отмечает удобное время.')+'</p></section><section class="card"><h3>Что будет дальше</h3><div class="stack-tight" style="margin-top:15px"><div class="preview-row">'+icon('check')+' Друзья голосуют</div><div class="preview-row">'+icon('check')+' Ритм сравнивает варианты</div><div class="preview-row">'+icon('check')+' Вы подтверждаете общее окно</div></div></section><div class="hint">'+(server?'<strong>Синхронизация включена.</strong> Ответы сразу сохраняются на сервере и обновляются у организатора.':'<strong>Пока без сервера.</strong> Ответы в другом браузере можно передать организатору ссылкой на ответ. Автоматическая синхронизация появится с бэкендом.')+'</div></aside></div>'
 }
@@ -139,19 +143,35 @@ function syncDraft(){
 }
 function slotsOnly(){document.querySelector('#slot-list').innerHTML=draft.slots.map(slotHtml).join('')}
 function groups(){
- const items=state.groups.map(g=>'<article class="card group-card raised">'+avas([{name:g.host},...g.guests.map(name=>({name}))])+'<div class="company-copy"><h3>'+esc(g.name)+'</h3><p>'+npeople(g.guests.length+1)+' · '+g.meetingIds.length+' '+plural(g.meetingIds.length,'встреча','встречи','встреч')+'</p></div><div class="actions">'+btn(server?'Открыть компанию':'Чат компании','#group/'+g.id,'primary sm')+btn('Повторить встречу','#create/'+g.id,'sm')+'</div></article>').join('');
+ const items=state.groups.map(g=>'<article class="card group-card raised">'+avas([{name:g.host},...g.guests.map(name=>({name}))])+'<div class="company-copy"><h3>'+esc(g.name)+'</h3><p>'+npeople(g.guests.length+1)+' · '+g.meetingIds.length+' '+plural(g.meetingIds.length,'встреча','встречи','встреч')+'</p></div><div class="actions">'+btn('Чат компании','#group/'+g.id,'primary sm')+(!server||g.role==='owner'?btn('Повторить встречу','#create/'+g.id,'sm'):'')+'</div></article>').join('');
  return intro('Ваш круг','Компании','Один раз сохраните состав друзей, затем повторяйте встречи с готовыми участниками и временем.',btn('Новая встреча','#create','primary'))+(items?'<div class="company-list">'+items+'</div>':'<section class="card empty"><div class="step-icon mint">'+icon('people')+'</div><h2>Ваша первая компания</h2><p>Введите название компании при создании встречи. Ритм запомнит участников и предложенные окна времени.</p>'+btn('Создать встречу','#create','primary')+'</section>')+'<div class="card strip workspace-strip"><div><h2>Время запоминается, а не угадывается</h2><p>Повторная встреча предложит те же дни недели и часы. Друзья подтвердят, что всё ещё могут.</p></div>'+icon('repeat',34)+'</div>'
 }
-function groupView(g){
- if(!g)return fallback('Компания не найдена.');
- const meetings=g.meetingIds.map(getMeeting).filter(Boolean).reverse();
+function platformBadges(values=[]){return values.map(value=>platforms[value]?'<span class="platform-tag" title="Указано пользователем, не подтверждено">'+esc(platforms[value])+'</span>':'').join('')}
+ function companyMembers(g){
+  if(!server)return [{name:g.host,host:true},...g.guests.map(name=>({name}))].map((p,i)=>'<div class="member-row">'+ava(p,i)+'<b class="grow">'+esc(p.name)+'</b>'+(p.host?badge('Организатор','lav'):'')+'</div>').join('');
+  return (g.members||[]).map((p,i)=>{
+   const link=companyLinks.get(p.id),href=link?fullUrl('#company-join/'+link.token):'';
+   return '<div class="company-person"><div class="member-row">'+ava(p,i)+'<div class="grow company-person-copy"><b>'+esc(p.name)+(p.id===g.memberId?' · вы':'')+'</b><span class="small">'+(p.role==='owner'?'Организатор':p.joined?'Участник чата':'Приглашён к встречам')+'</span>'+(p.platforms?.length?'<div class="platform-tags">'+platformBadges(p.platforms)+'</div>':'')+(p.bio?'<p class="small">'+esc(p.bio)+'</p>':'')+'</div>'+badge(p.joined?'В чате':'Гость',p.joined?'mint':'neutral')+'</div>'+
+    (g.role==='owner'&&p.role!=='owner'?'<div class="company-access-actions">'+(!p.joined?action(link||p.invitePending?'Обновить приглашение':'Пригласить в чат','company-invite','quiet sm','data-group="'+esc(g.id)+'" data-member="'+esc(p.id)+'"'):action('Отключить доступ','company-disconnect','quiet sm','data-group="'+esc(g.id)+'" data-member="'+esc(p.id)+'"'))+'</div>':'')+
+    (link&&!p.joined?'<div class="company-join-link stack-tight"><label class="small" for="company-link-'+esc(p.id)+'">Одноразовая ссылка для '+esc(p.name)+'</label><input id="company-link-'+esc(p.id)+'" class="input" readonly value="'+esc(href)+'">'+action('Копировать ссылку','copy-company-invite','sm','data-member="'+esc(p.id)+'"')+'<p class="small">Только для этого участника. Действует 7 дней.</p></div>':'')+'</div>'
+  }).join('')
+ }
+ function groupView(g){
+ if(!g)return fallback('Компания не найдена или у вас нет доступа.');
+ const meetings=g.meetingIds.map(getMeeting).filter(Boolean).reverse(),owner=!server||g.role==='owner';
  return intro('<a class="company-back" href="#groups">← Компании</a>',esc(g.name),npeople(g.guests.length+1)+' · Общие планы и переписка.')+
- '<div class="company-workspace">'+(server?'<section class="card stack"><h2>Компания</h2><p class="muted">Участники и встречи уже хранятся на сервере. Чат и анонсы подключим на этапе 2.</p>'+btn('Создать встречу','#create/'+g.id,'primary')+'</section>':window.RitmChat.panel())+'<aside class="company-sidebar">'+btn(icon('plus',18)+' Новая встреча','#create/'+g.id,'primary')+
- '<section class="card list-panel"><div class="section-title"><h2>Участники</h2><span class="small">'+npeople(g.guests.length+1)+'</span></div>'+[{name:g.host,host:true},...g.guests.map(name=>({name}))].map((p,i)=>'<div class="member-row">'+ava(p,i)+'<b class="grow">'+esc(p.name)+'</b>'+(p.host?badge('Организатор','lav'):'')+'</div>').join('')+'</section>'+
- '<section class="card list-panel"><div class="section-title"><h2>История встреч</h2><span class="small">'+meetings.length+'</span></div>'+(meetings.length?'<div class="meeting-list">'+meetings.map(m=>meetingRow(m,!server)).join('')+'</div>':'<p class="muted">Пока нет встреч.</p>')+'</section></aside></div>';
-}
+ '<div class="company-workspace">'+window.RitmChat.panel()+'<aside class="company-sidebar">'+(owner?btn(icon('plus',18)+' Новая встреча','#create/'+g.id,'primary'):'')+
+ '<section class="card list-panel"><div class="section-title"><h2>Участники</h2><span class="small">'+npeople(g.guests.length+1)+'</span></div>'+companyMembers(g)+(server&&owner?'<p class="small company-access-help">Гости могут голосовать без аккаунта. Для чата отправьте личное приглашение: участник войдёт в аккаунт и закрепит доступ за собой.</p>':'')+'</section>'+
+ '<section class="card list-panel"><div class="section-title"><h2>История встреч</h2><span class="small">'+meetings.length+'</span></div>'+(meetings.length?'<div class="meeting-list">'+meetings.map(m=>meetingRow(m,true)).join('')+'</div>':'<p class="muted">Пока нет встреч.</p>')+'</section></aside></div>';
+ }
+ function memberMeeting(m){
+  const confirmed=m.confirmed&&m.slots.find(s=>s.id===m.confirmed.slotId),r=m.aggregate;
+  return intro('Встреча компании',esc(m.title),esc(m.group)+' · '+esc(m.zone),btn('Чат компании','#group/'+m.groupId,'primary sm'))+
+    '<div class="member-meeting-grid"><section class="card stack">'+(confirmed?'<h2>Встреча подтверждена</h2><div class="best-time">'+esc(dateLabel(confirmed.date)+' · '+time(confirmed))+'</div>':m.myParticipantId?'<h2>'+ (m.answered?'Ваш ответ':'Когда вам удобно?')+'</h2>'+(m.note?'<p>'+esc(m.note)+'</p>':'')+(m.suggested?'<p class="hint">Подставили ваши привычные окна. Проверьте и подтвердите их.</p>':'')+'<form class="stack" id="member-vote-form" data-id="'+esc(m.id)+'"><fieldset><legend>Варианты времени</legend><p class="small">Можно выбрать несколько вариантов или ни одного.</p><div class="vote-list">'+m.slots.map(s=>'<label class="vote-option"><input type="checkbox" name="choice" value="'+esc(s.id)+'" '+(m.choices.includes(s.id)?'checked':'')+'><span><strong>'+esc(dateLabel(s.date))+'</strong><span class="small">'+esc(time(s))+'</span></span><span class="badge neutral vote-label" aria-hidden="true"><span class="not-picked">Выбрать</span><span class="picked">Выбрано</span></span></label>').join('')+'</div></fieldset><label class="check"><input type="checkbox" id="member-remember" '+(m.remember?'checked':'')+'> <span>Запомнить мои привычные окна для компании.</span></label><p class="error" id="member-vote-error" role="alert"></p><button class="btn primary block" type="submit">Сохранить ответ</button></form>':'<h2>Вы не участвуете в этой встрече</h2><p class="muted">Можно следить за общими итогами и обсудить планы в чате.</p>')+'</section>'+guestResults({...m,results:r})+'</div>';
+ }
 function results(m){
- if(!m)return fallback('Встреча не найдена в этом браузере.');
+ if(!m)return fallback('Встреча не найдена или у вас нет доступа.');
+ if(server&&m.memberOnly)return memberMeeting(m);
  const r=M.rank(m),c=m.confirmed?m.slots.find(s=>s.id===m.confirmed.slotId):null;
   const available=r.slots.filter(s=>!server||!s.startAt||Date.parse(s.startAt)>Date.now()),expired=server&&!c&&!available.length,b=available[0]||r.best;
  const url=server?'':invitation(m);
@@ -160,7 +180,7 @@ function results(m){
  const summary=c?'Время выбрано организатором.':expired?'Все предложенные варианты уже прошли. Создайте встречу с новыми датами.':!r.complete?'Предварительный результат: '+r.answered+' из '+r.total+' ответили.':b.unanimous?'В это время свободны все: '+npeople(r.total)+'.':b.count?'Лучший вариант подходит '+b.count+' из '+r.total+'. Не все смогут прийти.':'Ни один предложенный вариант не подходит.';
  const color=c||!expired&&r.complete&&b.unanimous?'mint':'yellow';
  const memberStatus=p=>Object.hasOwn(m.votes,p.id)?badge('Ответил','mint'):badge('Ждём','neutral');
- return intro('Результаты встречи',esc(m.title),esc(m.group||'Разовая встреча')+' · '+npeople(r.total)+' · '+esc(m.zone),(m.groupId&&getGroup(m.groupId)?btn(server?'Компания':'Чат компании','#group/'+m.groupId,'sm')+' ': '')+btn('Все встречи','#meetings','sm'))+
+ return intro('Результаты встречи',esc(m.title),esc(m.group||'Разовая встреча')+' · '+npeople(r.total)+' · '+esc(m.zone),(m.groupId&&getGroup(m.groupId)?btn('Чат компании','#group/'+m.groupId,'sm')+' '+(server?action('Отправить в чат','server-share-poll','quiet sm','data-id=+esc(m.id)+')+' ':''): '')+btn('Все встречи','#meetings','sm'))+
  '<div class="grid-2 workspace-layout results-workspace"><div class="stack workspace-sections"><section class="card raised result-highlight '+color+'"><div class="status-line">'+badge(resultTitle,color)+'</div><div class="best-time">'+esc(dateLabel(chosen.date))+'<br>'+time(chosen)+'</div><p>'+esc(summary)+'</p>'+(c?action('Скопировать итог','copy-summary','sm', 'data-id="'+m.id+'"')+(server&&m.shareToken?' '+action('Ссылка на итог','copy-shared-invite','sm','data-id="'+esc(m.id)+'"'):'')+(!server&&m.groupId&&getGroup(m.groupId)?' '+action('Опубликовать итог в чате','share-poll','sm','data-id="'+m.id+'"'):''):!expired&&r.complete&&b.unanimous?action(icon('check',18)+' Подтвердить это время','confirm','primary', 'data-id="'+m.id+'" data-slot="'+b.id+'"'):'')+'</section>'+
  (!c&&server?serverInvites(m):!c?'<section class="card"><div class="section-title"><h2>Приглашение</h2>'+badge('Без регистрации','mint')+'</div><p class="muted" style="margin-bottom:12px">Скопируйте ссылку в чат. Каждый участник выбирает своё имя.</p><div class="copy-row"><input class="input" id="invite-link" aria-label="Ссылка на приглашение" readonly value="'+esc(url)+'">'+action('Копировать','copy-invite','primary','data-id="'+m.id+'"')+'</div><div class="actions" style="margin-top:13px">'+btn('Открыть как гость',url,'sm')+(m.groupId&&getGroup(m.groupId)?action('Отправить в чат','share-poll','sm','data-id="'+m.id+'"'):'')+'</div><p class="small" style="margin-top:12px">Без сервера голос из другого браузера нужно передать ссылкой на ответ. В этом браузере ответ сразу появится здесь.</p><form id="import-form" data-id="'+m.id+'" class="form-section stack-tight"><label class="field-label" for="response-token">Ответ от друга</label><div class="copy-row"><input class="input" id="response-token" name="token" placeholder="Вставьте ссылку или код ответа" required>'+ '<button class="btn sm" type="submit">Добавить ответ</button></div><div id="import-error" class="error" role="alert"></div></form></section>':'<section class="card"><h2>Следующая встреча</h2><p class="muted" style="margin:9px 0 16px">Сохраните привычный состав и предложите новые даты.</p>'+(m.groupId?btn('Повторить встречу','#create/'+m.groupId,'primary'):btn('Создать новую встречу','#create','primary'))+'</section>')+
  '<section class="card list-panel"><div class="section-title"><h2>Все варианты</h2>'+badge(r.answered+'/'+r.total+' ответов','lav')+'</div><div class="result-list">'+r.slots.map(s=>{
@@ -168,7 +188,7 @@ function results(m){
  return '<div class="result-row"><div><h3>'+esc(dateLabel(s.date))+' · '+time(s)+'</h3><span class="small">'+(universal?'Подходит всем':s.count+' из '+s.total+' могут'+(s.waiting.length?', '+s.waiting.length+' ещё не ответили':''))+'</span><div class="meter"><span style="width:'+Math.round(s.count/s.total*100)+'%"></span></div>'+(!universal&&s.no.length?'<div class="small">Не могут: '+esc(s.no.map(p=>p.name).join(', '))+'</div>':'')+'</div><div class="actions">'+(confirmed?badge('Выбрано','mint'):past?badge('Время прошло','neutral'):universal?badge('Все свободны','mint'):'')+(canChoose?action(universal?'Выбрать':'Выбрать не для всех','confirm','sm','data-id="'+m.id+'" data-slot="'+s.id+'"'):'')+'</div></div>'
  }).join('')+'</div>'+(!c&&(expired||r.complete&&!b.unanimous)?'<div class="hint" style="margin-top:15px">'+(expired?'Все окна уже прошли. ':'Можно выбрать частичный вариант с явным подтверждением или создать новое приглашение с другими датами. ')+btn('Новые варианты',m.groupId?'#create/'+m.groupId:'#create','sm')+'</div>':'')+'</section>'+
  '<section class="card matrix-panel"><div class="section-title"><h2>Кто когда может</h2></div><div class="matrix-scroll"><table class="matrix"><thead><tr><th>Участник</th>'+m.slots.map(s=>'<th>'+esc(dateLabel(s.date))+'<br>'+time(s)+'</th>').join('')+'</tr></thead><tbody>'+m.participants.map(p=>'<tr><th scope="row">'+esc(p.name)+'</th>'+m.slots.map(s=>{const has=Object.hasOwn(m.votes,p.id),yes=m.votes[p.id]?.includes(s.id);return '<td><span class="vote-dot '+(has?(yes?'yes':'no'):'wait')+'" aria-label="'+(has?(yes?'Свободен':'Не может'):'Не ответил')+'">'+(has?(yes?'✓':'×'):'·')+'</span></td>'}).join('')+'</tr>').join('')+'</tbody></table></div><p class="small" style="margin-top:12px">✓ свободен · × не может · · ещё не ответил</p></section></div>'+
- '<aside class="stack"><section class="card"><div class="section-title"><h2>Участники</h2>'+badge(r.answered+' / '+r.total,'lav')+'</div>'+m.participants.map((p,i)=>'<div class="member-row">'+ava(p,i)+'<div class="grow"><b>'+esc(p.name)+'</b><div class="small">'+(p.id===m.hostId?'Организатор':'Гость')+'</div></div>'+memberStatus(p)+'</div>').join('')+(!c?action('Изменить свой ответ','host-vote','sm','data-id="'+m.id+'"'):'')+'</section><section class="card lav"><div class="step-icon">'+icon('lock')+'</div><h3>Только свободное время</h3><p style="margin-top:8px">В Ритме не нужно раскрывать работу, учёбу и личные дела. Участники видят только варианты этой встречи.</p></section><button class="text-btn" type="button" data-action="delete" data-id="'+m.id+'">'+(server?'Удалить встречу':'Удалить встречу из этого браузера')+'</button></aside></div>'
+ '<aside class="stack"><section class="card"><div class="section-title"><h2>Участники</h2>'+badge(r.answered+' / '+r.total,'lav')+'</div>'+m.participants.map((p,i)=>'<div class="member-row">'+ava(p,i)+'<div class="grow"><b>'+esc(p.name)+'</b><div class="small">'+(p.id===m.hostId?'Организатор':p.registered?'Участник чата':'Гость')+'</div></div>'+memberStatus(p)+'</div>').join('')+(!c?action('Изменить свой ответ','host-vote','sm','data-id="'+m.id+'"'):'')+'</section><section class="card lav"><div class="step-icon">'+icon('lock')+'</div><h3>Только свободное время</h3><p style="margin-top:8px">В Ритме не нужно раскрывать работу, учёбу и личные дела. Участники видят только варианты этой встречи.</p></section><button class="text-btn" type="button" data-action="delete" data-id="'+m.id+'">'+(server?'Удалить встречу':'Удалить встречу из этого браузера')+'</button></aside></div>'
 }
 function companyVote(meetingId){
  const meeting=getMeeting(meetingId),group=meeting&&getGroup(meeting.groupId);
@@ -210,7 +230,7 @@ function viewerTime(slot,zone){
 }
 function serverInvites(m){
  const invites=m.invites||[],open=openedPersonal.has(m.id),href=m.shareToken?fullUrl('#join/'+m.shareToken):'';
- const shared=href?'<div class="shared-invite stack-tight"><label class="field-label" for="shared-link">Общая ссылка на встречу</label><div class="copy-row"><input class="input" id="shared-link" readonly value="'+esc(href)+'">'+action('Копировать ссылку','copy-shared-invite','primary','data-id="'+esc(m.id)+'"')+'</div><div class="actions"><a class="text-btn" href="'+esc(href)+'">Открыть приглашение</a>'+action('Обновить общую ссылку','rotate-shared-invite','quiet sm','data-id="'+esc(m.id)+'"')+'</div></div>':'<p class="muted">Общее приглашение истекло. При необходимости обновите персональную ссылку гостя.</p>';
+ const shared=href?'<div class="shared-invite stack-tight"><label class="field-label" for="shared-link">Общая ссылка на встречу</label><div class="copy-row"><input class="input" id="shared-link" readonly value="'+esc(href)+'">'+action('Копировать ссылку','copy-shared-invite','primary','data-id="'+esc(m.id)+'"')+'</div><div class="actions"><a class="text-btn" href="'+esc(href)+'">Открыть приглашение</a>'+action('Обновить общую ссылку','rotate-shared-invite','quiet sm','data-id="'+esc(m.id)+'"')+'</div></div>':'<p class="muted">Нет действующих анонимных приглашений. Подключённые участники голосуют прямо из компании.</p>';
  const detail=action((open?'Свернуть':'Персональные ссылки')+' · '+invites.length,'toggle-personal-invites','quiet sm','aria-expanded="'+open+'" data-id="'+esc(m.id)+'"');
  return '<section class="card stack"><div class="section-title"><h2>Приглашение</h2>'+badge('Без регистрации','mint')+'</div><p class="muted">Отправьте одну ссылку в общий чат. Каждый выбирает своё имя, голосует и может изменить ответ в том же браузере.</p>'+shared+'<p class="small">Общая ссылка не проверяет личность: отправляйте её только участникам. Персональная ссылка позволяет проголосовать только за одного гостя.</p><div class="server-personal-panel">'+detail+(open?'<div class="server-invites">'+(invites.length?invites.map((p,i)=>{
  const personal=fullUrl('#guest/'+p.token),answered=Object.hasOwn(m.votes,p.participantId);
@@ -218,9 +238,42 @@ function serverInvites(m){
  }).join(''):'<p class="muted">Нет действующих персональных ссылок.</p>')+'</div>':'')+'</div><p class="small server-status" role="status">Синхронизация с сервером включена</p></section>'
 }
 function accountView(){
- if(account)return '<div class="server-auth">'+intro('','Мой аккаунт','Управляйте встречами и компаниями из одного аккаунта.')+'<section class="card server-auth-card"><div class="server-guest-name">'+ava({name:account.name})+'<div><strong>'+esc(account.name)+'</strong><div class="small">'+esc(account.email)+'</div></div></div><p class="muted">В тестовой версии доступен вход по email и паролю. Steam, Discord и Telegram подключим отдельно.</p>'+btn('Мои встречи','#meetings','primary')+action('Выйти','server-logout')+'</section></div>';
+ if(account)return '<div class="server-auth">'+intro('','Мой аккаунт','Управляйте встречами и компаниями из одного аккаунта.')+'<section class="card server-auth-card stack"><div class="server-guest-name">'+ava({name:account.name})+'<div><strong>'+esc(account.name)+'</strong><div class="small">'+esc(account.email)+'</div></div></div><form id="server-profile-form" class="stack"><div class="field"><label for="profile-bio">О себе</label><textarea id="profile-bio" maxlength="160" placeholder="Например, играю по вечерам">'+esc(account.bio||'')+'</textarea></div><fieldset><legend>Где я общаюсь</legend><div class="profile-platforms">'+Object.entries(platforms).map(([id,label])=>'<label class="check profile-platform"><input type="checkbox" name="platform" value="'+id+'" '+((account.platforms||[]).includes(id)?'checked':'')+'><span>'+label+'</span></label>').join('')+'</div><p class="small">Это только ваши отметки. Их увидят участники компаний. Подтверждённое подключение Telegram, Discord и Steam появится позже.</p></fieldset><p class="error" id="profile-error" role="alert"></p><button class="btn primary" type="submit">Сохранить профиль</button></form><div class="actions">'+btn('Мои встречи','#meetings','sm')+action('Выйти','server-logout','quiet sm')+'</div></section></div>';
  return '<div class="server-auth">'+intro('',authRegister?'Создайте аккаунт':'Войти в Ритм','Организатору нужен аккаунт. Гостям достаточно ссылки на встречу.')+'<section class="card server-auth-card"><div class="server-auth-tabs">'+action('Войти','server-login-mode','sm','aria-pressed="'+(!authRegister)+'"')+action('Регистрация','server-register-mode','sm','aria-pressed="'+authRegister+'"')+'</div><form id="server-auth-form" class="stack">'+(authRegister?'<div class="field"><label for="account-name">Ваше имя</label><input id="account-name" name="name" autocomplete="name" maxlength="40" required></div>':'')+'<div class="field"><label for="account-email">Email</label><input id="account-email" name="email" type="email" autocomplete="email" maxlength="254" required></div><div class="field"><label for="account-password">Пароль</label><input id="account-password" name="password" type="password" minlength="10" maxlength="128" autocomplete="'+(authRegister?'new-password':'current-password')+'" required></div><p class="error" id="account-error" role="alert"></p><button class="btn primary block" type="submit">'+(authRegister?'Создать аккаунт':'Войти')+'</button></form><p class="server-preview-banner">Отдельная тестовая версия. Не используйте пароль от другого сервиса.</p></section></div>'
 }
+ async function loadCompanyPreview(token){
+  companyPreviewLoading=true;companyPreviewError='';
+  try{const data=await B.companyPreview(token);if(route().view==='company-join'&&route().arg===token)companyPreviewData=data}
+  catch(e){if(route().view==='company-join'&&route().arg===token)companyPreviewError=e.message}
+  finally{if(route().view==='company-join'&&route().arg===token){companyPreviewLoading=false;render()}}
+ }
+ function companyJoinView(token){
+  if(token!==companyPreviewToken){companyPreviewToken=token;companyPreviewData=null;companyPreviewError='';companyPreviewLoading=true;queueMicrotask(()=>loadCompanyPreview(token))}
+  const p=companyPreviewData;
+  return '<div class="guest-wrap">'+intro('Приглашение в компанию',p?esc(p.company):'Вступить в компанию','Личное приглашение даёт доступ к чату и встречам.')+'<section class="card stack">'+(companyPreviewLoading?'<p>Проверяем приглашение…</p>':companyPreviewError?'<p class="error">'+esc(companyPreviewError)+'</p>'+action('Повторить','company-preview-retry','sm'):p?'<h2>Приглашение для '+esc(p.name)+'</h2><p>После вступления имя будет связано с вашим аккаунтом. Вы сможете голосовать в компании и общаться в чате. Личные гостевые ссылки этого участника перестанут действовать, прежние голоса сохранятся.</p>'+(account?'<p class="small">Вы вошли как '+esc(account.name)+'.</p>'+action('Вступить в компанию','company-join','primary')+action('Сменить аккаунт','company-join-switch','quiet sm'):action('Войти или зарегистрироваться','company-join-login','primary')):'')+btn('На главную','#home','quiet')+'</section></div>';
+ }
+ function notificationsView(){
+  return intro('Ваши события','Уведомления','Ответы друзей, анонсы и новые сообщения в одном месте.',noticeInbox.unread?action('Прочитать все','notice-read-all','sm'):'')+
+   '<section class="card inbox-list">'+(noticeInbox.items.length?noticeInbox.items.map(n=>{const d=window.RitmNotifications.describe(n.kind,n.payload||{});return '<article class="inbox-row '+(n.read?'':'unread')+'"><div class="inbox-mark">'+icon(n.kind.startsWith('chat.')?'people':n.kind.startsWith('meeting.')?'calendar':'bell')+'</div><div class="inbox-copy"><strong>'+esc(d.title)+'</strong><p>'+esc(d.body||'')+'</p>'+(d.meta?'<span class="small">'+esc(d.meta)+'</span>':'')+'<time class="small" datetime="'+esc(n.at)+'">'+esc(new Intl.DateTimeFormat('ru-RU',{day:'numeric',month:'short',hour:'2-digit',minute:'2-digit'}).format(new Date(n.at)))+'</time></div>'+action(d.href?'Открыть':'Прочитать','notice-open','sm','data-notice="'+esc(n.id)+'"')+'</article>'}).join(''):'<div class="empty"><h2>Пока тихо</h2><p class="muted">Здесь появятся события ваших компаний.</p></div>')+'</section>'
+ }
+ function clearServerSession(){window.RitmChat?.clear();companyLinks.clear();noticeInbox={items:[],unread:0};noticeWho=null;noticeSeen.clear()}
+ async function loadNotices({toastNew=false}={}){
+  if(!account||noticeBusy)return;
+  const who=account.id;noticeBusy=true;try{
+   const next=await B.notices();if(account?.id!==who)return;
+   const first=noticeWho!==who,old=noticeInbox;noticeWho=who;
+   if(first)noticeSeen=new Set(next.items.map(n=>n.id));
+   else if(toastNew){
+    const fresh=next.items.filter(n=>!n.read&&!noticeSeen.has(n.id));
+    for(const n of fresh.slice(0,3).reverse())if(!(n.kind.startsWith('chat.')&&n.payload?.href==='#'+route().hash))notify(n.kind,{...n.payload,eventId:n.id});
+   }
+   for(const n of next.items)noticeSeen.add(n.id);if(noticeSeen.size>1000)noticeSeen=new Set(next.items.map(n=>n.id));
+   noticeInbox=next;
+   if(route().view==='notifications'&&JSON.stringify(old)!==JSON.stringify(next))render();
+   else{const button=document.querySelector('.notice-inbox-button');if(button&&old.unread!==next.unread){const replacement=document.createElement('template');replacement.innerHTML=noticeButton();button.replaceWith(replacement.content.firstElementChild)}}
+  }catch(e){if(e.status===401&&account?.id===who)clearServerSession()}
+  finally{noticeBusy=false}
+ }
 function claimBrowserKey(){
  const storageKey='ritm.guest-browser.v1';
  try{let key=localStorage.getItem(storageKey);if(!/^[a-f0-9]{64}$/.test(key||'')){key=Array.from(crypto.getRandomValues(new Uint8Array(32)),b=>b.toString(16).padStart(2,'0')).join('');localStorage.setItem(storageKey,key);if(localStorage.getItem(storageKey)!==key)throw Error('Storage unavailable')}return key}
@@ -236,7 +289,7 @@ function joinPage(token){
  const m=joinData,head=intro('Приглашение от '+esc(m.host),esc(m.title),m.confirmed?'Время встречи согласовано.':'Одна ссылка для всей компании. Выберите своё имя, чтобы отметить удобное время.');
  if(m.confirmed)return '<div class="guest-wrap server-guest">'+head+'<section class="card mint stack"><h2>Встреча подтверждена</h2><div class="best-time">'+esc(dateLabel(m.confirmed.date)+' · '+time(m.confirmed))+'</div><p>Часовой пояс: '+esc(m.zone)+'</p>'+(viewerTime(m.confirmed,m.zone)?'<p><strong>У вас: '+esc(viewerTime(m.confirmed,m.zone))+'</strong></p>':'')+btn('На главную','#home','primary')+'</section></div>';
  const available=m.participants.filter(p=>p.available).length;
- return '<div class="guest-wrap server-guest">'+head+'<section class="card stack"><div class="section-title"><h2>Как вас зовут?</h2>'+badge(m.answered+' / '+m.total+' ответили','mint')+'</div>'+(m.group?badge(m.group,'lav'):'')+(available?'<form id="server-join-form" class="stack"><div class="field"><label for="shared-participant">Ваше имя</label><select id="shared-participant" name="participant" required><option value="">Выберите себя из списка</option>'+m.participants.map(p=>'<option value="'+esc(p.id)+'" '+(p.available?'':'disabled')+'>'+esc(p.name+(p.available?'':p.answered?' — ответил':' — имя занято'))+'</option>').join('')+'</select></div><p class="small">Имя будет закреплено за этим браузером. Если выбрали неверное имя или не нашли себя, попросите организатора помочь.</p><p id="server-join-error" class="error" role="alert"></p><button class="btn primary block" type="submit">Продолжить к голосованию</button></form>':'<p class="muted">Все имена уже заняты или на них ответили. Попросите организатора прислать персональное приглашение.</p>')+'<div class="actions">'+action('Обновить список','server-join-retry','quiet sm')+btn('На главную','#home','quiet sm')+'</div></section></div>';
+ return '<div class="guest-wrap server-guest">'+head+'<section class="card stack"><div class="section-title"><h2>Как вас зовут?</h2>'+badge(m.answered+' / '+m.total+' ответили','mint')+'</div>'+(m.group?badge(m.group,'lav'):'')+(available?'<form id="server-join-form" class="stack"><div class="field"><label for="shared-participant">Ваше имя</label><select id="shared-participant" name="participant" required><option value="">Выберите себя из списка</option>'+m.participants.map(p=>'<option value="'+esc(p.id)+'" '+(p.available?'':'disabled')+'>'+esc(p.name+(p.available?'':p.registered?' — в аккаунте':p.answered?' — ответил':' — имя занято'))+'</option>').join('')+'</select></div><p class="small">Имя будет закреплено за этим браузером. Если выбрали неверное имя или не нашли себя, попросите организатора помочь.</p><p id="server-join-error" class="error" role="alert"></p><button class="btn primary block" type="submit">Продолжить к голосованию</button></form>':'<p class="muted">Все имена уже заняты или на них ответили. Попросите организатора прислать персональное приглашение.</p>')+'<div class="actions">'+action('Обновить список','server-join-retry','quiet sm')+btn('На главную','#home','quiet sm')+'</div></section></div>';
 }
 async function loadJoin(token){
  const seq=++joinSeq;joinLoading=true;joinError='';
@@ -249,7 +302,7 @@ function guestResults(m){
  const counts=new Map(r.slots.map(s=>[s.id,s.count])),best=Math.max(0,...r.slots.map(s=>s.count));
  return '<section class="card stack guest-results" id="guest-results"><div class="section-title"><h2>Результаты голосования</h2>'+badge(r.answered+' / '+r.total+' ответили','mint')+'</div><div class="meter" aria-label="Прогресс голосования"><span style="width:'+Math.round(100*r.answered/r.total)+'%"></span></div><p class="muted small">'+(m.confirmed?'Итоговое время подтверждено организатором.':r.complete?'Все участники ответили. Итоговое время выбирает организатор.':'Предварительные итоги. Осталось ответов: '+(r.total-r.answered)+'.')+'</p><div class="guest-results-list">'+m.slots.map(s=>{const count=counts.get(s.id)||0;return '<div class="guest-result-row"><div class="spaced"><strong>'+esc(dateLabel(s.date)+' · '+time(s))+'</strong>'+badge(count+' / '+r.total,count===r.total?'mint':'neutral')+'</div><div class="meter"><span style="width:'+Math.round(100*count/r.total)+'%"></span></div>'+(m.confirmed?.slotId===s.id?'<span class="small">Выбранное время</span>':!m.confirmed&&count===best&&best>0?'<span class="small">Лучший '+(r.complete?'вариант':'вариант пока')+'</span>':'')+'</div>'}).join('')+'</div><p class="small">Показаны только суммарные ответы, без личных голосов.</p></section>';
 }
-function guestNext(m){return '<div class="guest-next actions">'+(m.results?action(guestResultsOpen?'Скрыть результаты':'Посмотреть результаты','server-guest-results','primary','aria-expanded="'+guestResultsOpen+'"'): '')+btn('На главную','#home','quiet')+'</div>'+(guestResultsOpen?guestResults(m):'')}
+function guestNext(m){return '<div class="guest-next actions">'+(m.results?action(guestResultsOpen?'Скрыть результаты':'Посмотреть результаты','server-guest-results','primary','aria-expanded="'+guestResultsOpen+'"'): '')+(m.groupId&&getGroup(m.groupId)?btn('Чат компании','#group/'+m.groupId,'quiet'):'')+btn('На главную','#home','quiet')+'</div>'+(m.answered&&m.groupId&&!getGroup(m.groupId)?'<p class="small guest-company-tip">Чтобы обсуждать планы в чате компании, попросите организатора прислать приглашение в чат.</p>':'')+(guestResultsOpen?guestResults(m):'')}
 function guestPage(token){
  if(!token)return '<div class="guest-wrap"><section class="card stack"><h2>Приглашение недействительно</h2>'+btn('На главную','#home','primary')+'</section></div>';
  if(token!==guestRouteToken){guestRouteToken=token;guestData=null;guestError='';guestSaved=false;guestResultsOpen=false;guestLoading=true;queueMicrotask(()=>loadGuest(token))}
@@ -273,14 +326,20 @@ async function loadWorkspace({notifyChanges=false,repaint=false}={}){
  if(!server||!account)return;const seq=++workspaceSeq,who=account.id;
  try{
   const next=await B.workspace();if(seq!==workspaceSeq||account?.id!==who)return;
+  if(repaint&&window.RitmChat?.pending)return;
+  if(next.accountId!==who){clearServerSession();account=(await B.me()).user;state=M.empty();workspaceLoaded=false;if(account)await loadWorkspace();render();return}
   const before=state,changed=JSON.stringify(before)!==JSON.stringify(next);state=next;workspaceLoaded=true;serverFailure='';
-  if(changed&&repaint&&!['create','host-vote','guest','join','account','home'].includes(route().view))render();
-  if(notifyChanges&&changed&&window.RitmNotifications)for(const event of window.RitmNotifications.changedVotes(before,next))notify('vote.received',event);
+  if(changed&&repaint&&!['create','host-vote','guest','join','account','home','company-join','notifications'].includes(route().view)){
+   const selection=route(),m=selection.view==='results'?getMeeting(selection.arg):null,form=document.querySelector('#member-vote-form');
+   if(m?.memberOnly&&m.myParticipantId&&!m.confirmed&&form){const panel=document.querySelector('#guest-results');if(panel)panel.outerHTML=guestResults({...m,results:m.aggregate})}
+   else render();
+  }
+  // Persistent server notices replace the previous snapshot-based duplicate toasts.
   const el=document.querySelector('.server-status');if(el){el.textContent='Синхронизация с сервером включена';delete el.dataset.error}
- }catch(e){if(seq!==workspaceSeq)return;if(e.status===401){account=null;state=M.empty();workspaceLoaded=false;render();return}serverFailure=e.message;const el=document.querySelector('.server-status');if(el){el.textContent='Нет связи с сервером. Повторяем подключение…';el.dataset.error='true'}else if(!repaint)throw e}
+ }catch(e){if(seq!==workspaceSeq)return;if(e.status===401){clearServerSession();account=null;state=M.empty();workspaceLoaded=false;render();return}serverFailure=e.message;const el=document.querySelector('.server-status');if(el){el.textContent='Нет связи с сервером. Повторяем подключение…';el.dataset.error='true'}else if(!repaint)throw e}
 }
 async function startServer(){
- try{account=(await B.me()).user;if(account)await loadWorkspace();serverFailure=''}catch(e){serverFailure=e.message}
+ try{account=(await B.me()).user;if(account){await loadWorkspace();await loadNotices()}serverFailure=''}catch(e){serverFailure=e.message}
  serverReady=true;render();
 }
 function render(){
@@ -290,15 +349,17 @@ function render(){
  else if(server&&serverFailure&&!workspaceLoaded&&!guestViews.has(r.view)&&r.view!=='home'){html='<section class="card stack"><h2>Нет связи с сервером</h2><p>'+esc(serverFailure)+'</p>'+action('Повторить','server-retry','primary')+'</section>';displayView='account'}
  else if(server&&r.view==='guest'){html=guestPage(r.arg);guest=true;displayView='guest'}
  else if(server&&r.view==='join'){if(lastRoute!==r.hash)joinRouteToken=null;html=joinPage(r.arg);guest=true;displayView='guest'}
- else if(server&&r.view==='account'){html=accountView();displayView='account'}
- else if(server&&!account&&['meetings','groups','group','create','results','host-vote'].includes(r.view)){authTarget='#'+r.hash;html=accountView();displayView='account'}
+ else if(server&&r.view==='company-join'){if(lastRoute!==r.hash)companyPreviewToken=null;html=companyJoinView(r.arg);guest=true;displayView='guest'}
+  else if(server&&r.view==='notifications'&&account){html=notificationsView();displayView='notifications'}
+  else if(server&&r.view==='account'){html=accountView();displayView='account'}
+ else if(server&&!account&&['meetings','groups','group','create','results','host-vote','notifications'].includes(r.view)){authTarget='#'+r.hash;html=accountView();displayView='account'}
  else if(server&&['invite','receipt','response','chat-vote'].includes(r.view)){html=fallback('Эта ссылка относится к локальному прототипу. Попросите организатора прислать серверное приглашение.');guest=true}
- else switch(r.view){case 'home':html=home();break;case 'meetings':html=meetings();break;case 'groups':html=groups();break;case 'group':html=groupView(getGroup(r.arg));break;case 'create':html=create(r.arg);break;case 'results':html=results(getMeeting(r.arg));break;case 'invite':html=invite(r.arg);guest=true;break;case 'host-vote':html=invite(r.arg,true);guest=true;break;case 'chat-vote':html=companyVote(r.arg);guest=true;break;case 'receipt':html=receipt();guest=true;break;case 'response':html=response(r.arg);guest=true;break;default:html=fallback('Страница не найдена.');}
+ else switch(r.view){case 'home':html=home();break;case 'meetings':html=meetings();break;case 'groups':html=groups();break;case 'group':html=groupView(getGroup(r.arg));break;case 'create':html=create(r.arg);break;case 'results':html=results(getMeeting(r.arg));break;case 'invite':html=invite(r.arg);guest=true;break;case 'host-vote':html=getMeeting(r.arg)?.memberOnly?memberMeeting(getMeeting(r.arg)):invite(r.arg,true);guest=true;break;case 'chat-vote':html=companyVote(r.arg);guest=true;break;case 'receipt':html=receipt();guest=true;break;case 'response':html=response(r.arg);guest=true;break;default:html=fallback('Страница не найдена.');}
  if(lastRoute!==r.hash)window.scrollTo({top:0,left:0,behavior:'instant'});
  
  window.RitmChat?.beforeRender();app.innerHTML=layout(html,displayView,guest);lastRoute=r.hash;
- document.body.dataset.view=displayView;window.RitmMotion?.syncNav();document.dispatchEvent(new CustomEvent('ritm:render'));const chatGroup=!server&&r.view==='group'?getGroup(r.arg):null;window.RitmChat?.mount(chatGroup,chatGroup?chatGroup.meetingIds.map(getMeeting).filter(Boolean).reverse():[]);
- document.title='Ритм · '+({home:'Встречайтесь чаще',meetings:'Мои встречи',groups:'Компании',create:'Новая встреча',results:'Результаты',invite:'Приглашение',guest:'Голосование',join:'Приглашение',receipt:'Ответ сохранён',group:'Компания',response:'Ответ друга','host-vote':'Мой голос','chat-vote':'Голосование компании'}[r.view]||'Встречи');
+ document.body.dataset.view=displayView;window.RitmMotion?.syncNav();document.dispatchEvent(new CustomEvent('ritm:render'));const chatGroup=r.view==='group'?getGroup(r.arg):null;window.RitmChat?.mount(chatGroup,chatGroup?chatGroup.meetingIds.map(getMeeting).filter(Boolean).reverse():[]);
+ document.title='Ритм · '+({home:'Встречайтесь чаще',meetings:'Мои встречи',groups:'Компании',create:'Новая встреча',results:'Результаты',invite:'Приглашение',guest:'Голосование',join:'Приглашение',receipt:'Ответ сохранён',group:'Компания',response:'Ответ друга','host-vote':'Мой голос','chat-vote':'Голосование компании','notifications':'Уведомления','company-join':'Приглашение в компанию','account':'Аккаунт'}[r.view]||'Встречи');
 }
 function animateRoute(){
  if(route().hash===lastRoute){render();return}
@@ -317,6 +378,16 @@ app.addEventListener('click',async e=>{
  const name=el.dataset.action,m=getMeeting(el.dataset.id);
  try{
  switch(name){
+ case 'company-invite':{const g=getGroup(el.dataset.group),id=el.dataset.member;if(!g||g.role!=='owner')break;if((companyLinks.has(id)||g.members?.find(p=>p.id===id)?.invitePending)&&!window.confirm('Старая ссылка перестанет действовать. Обновить?'))break;el.disabled=true;busy++;try{companyLinks.set(id,await B.companyInvite(g.id,id));render()}finally{busy--;el.disabled=false}break}
+ case 'copy-company-invite':{const id=el.dataset.member,link=companyLinks.get(id);if(link)await copy(fullUrl('#company-join/'+link.token),document.querySelector('#company-link-'+id));break}
+ case 'company-disconnect':{const g=getGroup(el.dataset.group),id=el.dataset.member;if(!g||!window.confirm('Закрыть доступ участника к чату и аккаунтному голосованию? История сообщений и голоса сохранятся, привычные окна будут сброшены.'))break;busy++;el.disabled=true;try{await B.disconnect(g.id,id);companyLinks.delete(id);await loadWorkspace();render();toast('Доступ закрыт')}finally{busy--;el.disabled=false}break}
+ case 'company-preview-retry':await loadCompanyPreview(route().arg);break;
+ case 'company-join-login':authTarget='#'+route().hash;navigate('#account');break;
+ case 'company-join-switch':{const target='#'+route().hash;await B.logout();clearServerSession();account=null;state=M.empty();workspaceLoaded=false;workspaceSeq++;authTarget=target;navigate('#account');break}
+ case 'company-join':{busy++;el.disabled=true;try{const joined=await B.companyJoin(route().arg);companyPreviewToken=null;companyPreviewData=null;await loadWorkspace();navigate('#group/'+joined.companyId);toast('Вы вступили в компанию')}finally{busy--;el.disabled=false}break}
+ case 'server-share-poll':{const g=m&&getGroup(m.groupId);if(!g)break;busy++;el.disabled=true;try{await window.RitmChat.share(g,m);navigate('#group/'+g.id);toast('Встреча опубликована в чате')}finally{busy--;el.disabled=false}break}
+ case 'notice-open':{const n=noticeInbox.items.find(v=>v.id===el.dataset.notice);if(!n)break;noticeInbox=await B.readNotices({ids:[n.id]});const d=window.RitmNotifications.describe(n.kind,n.payload||{});if(d.href)navigate(d.href);else render();break}
+ case 'notice-read-all':noticeInbox=await B.readNotices({all:true});render();break;
  case 'server-login-mode':authRegister=false;render();break;
  case 'server-register-mode':authRegister=true;render();break;
  case 'server-retry':serverReady=false;render();await startServer();break;
@@ -327,7 +398,7 @@ app.addEventListener('click',async e=>{
  case 'copy-shared-invite':if(m?.shareToken)await copy(fullUrl('#join/'+m.shareToken),document.querySelector('#shared-link'));break;
  case 'rotate-shared-invite':{if(!m||!window.confirm('Старая общая ссылка перестанет открываться. Голоса, выбранные имена и персональные ссылки сохранятся. Обновить ссылку?'))break;el.disabled=true;busy++;try{await B.rotateShare(m.id);await loadWorkspace();render();toast('Общая ссылка обновлена')}finally{busy--;el.disabled=false}break}
  case 'reset-server-guest':{if(!m||!window.confirm('Освободить имя? Текущий голос этого гостя будет удалён, прежняя персональная ссылка перестанет работать. Другие ответы останутся.'))break;el.disabled=true;busy++;try{await B.resetParticipant(m.id,el.dataset.participant);await loadWorkspace();render();toast('Имя снова доступно для выбора')}finally{busy--;el.disabled=false}break}
- case 'server-logout':await B.logout();account=null;state=M.empty();workspaceLoaded=false;draft=null;workspaceSeq++;authTarget='#create';navigate('#account');break;
+ case 'server-logout':await B.logout();clearServerSession();account=null;state=M.empty();workspaceLoaded=false;draft=null;workspaceSeq++;authTarget='#create';navigate('#account');break;
  case 'rotate-server-invite':{if(!m||!window.confirm('Старая ссылка перестанет работать. Обновить приглашение?'))break;el.disabled=true;busy++;try{await B.rotate(m.id,el.dataset.participant);await loadWorkspace();render();toast('Ссылка обновлена')}finally{busy--;el.disabled=false}break}
  case 'copy-server-invite':{const i=Number(el.dataset.linkIndex),link=m?.invites?.[i];if(link)await copy(fullUrl('#guest/'+link.token),document.querySelector('#guest-link-'+i));break}
  case 'hook-preview':{const previous=document.querySelector('.ritm-notice[data-event="hook.preview"]');if(previous)await window.RitmNotifications.dismiss(previous.dataset.noticeId);notify('hook.preview',{eventId:'hook-preview'});break}
@@ -363,9 +434,17 @@ app.addEventListener('submit',async e=>{
  if(f.dataset.submitting==='true')return;
  if(server&&f.id==='server-auth-form'){
   f.dataset.submitting='true';const submit=f.querySelector('[type=submit]');submit.disabled=true;
-  try{const values=Object.fromEntries(new FormData(f));account=(authRegister?await B.register(values):await B.login(values)).user;state=M.empty();workspaceLoaded=false;await loadWorkspace();authRegister=false;const target=authTarget||'#meetings';authTarget='#meetings';navigate(target)}
+  try{const values=Object.fromEntries(new FormData(f));clearServerSession();account=(authRegister?await B.register(values):await B.login(values)).user;state=M.empty();workspaceLoaded=false;await loadWorkspace();await loadNotices();authRegister=false;const target=authTarget||'#meetings';authTarget='#meetings';navigate(target)}
   catch(e){f.querySelector('#account-error').textContent=e.message}
   finally{delete f.dataset.submitting;submit.disabled=false}return;
+ }
+ if(server&&f.id==='server-profile-form'){
+  busy++;f.dataset.submitting='true';const submit=f.querySelector('[type=submit]');submit.disabled=true;
+  try{account=(await B.profile({bio:f.querySelector('#profile-bio').value,platforms:[...f.querySelectorAll('[name=platform]:checked')].map(e=>e.value)})).user;await loadWorkspace();render();toast('Профиль сохранён')}catch(e){f.querySelector('#profile-error').textContent=e.message}finally{busy--;delete f.dataset.submitting;submit.disabled=false}return;
+ }
+ if(server&&f.id==='member-vote-form'){
+  busy++;f.dataset.submitting='true';const submit=f.querySelector('[type=submit]');submit.disabled=true;
+  try{const updated=!!getMeeting(f.dataset.id)?.answered;const m=await B.memberVote(f.dataset.id,[...f.querySelectorAll('[name=choice]:checked')].map(e=>e.value),!!f.querySelector('#member-remember')?.checked);await loadWorkspace();render();notify('vote.saved',{meeting:m.title,local:true,updated})}catch(e){f.querySelector('#member-vote-error').textContent=e.message}finally{busy--;delete f.dataset.submitting;submit.disabled=false}return;
  }
  if(server&&f.id==='server-join-form'){
   const token=route().arg,participant=f.elements.participant.value;if(!participant)return;
@@ -420,12 +499,12 @@ if(server){
  startServer();
  setInterval(async()=>{
   if(document.hidden||busy||!serverReady)return;
-  if(account&&!guestViews.has(route().view))await loadWorkspace({notifyChanges:true,repaint:true});
+  if(account&&!guestViews.has(route().view)){await loadWorkspace({repaint:true});await loadNotices({toastNew:true})}
   if(guestViews.has(route().view)&&guestData&&!guestData.confirmed&&!guestLoading&&!guestPollBusy){
    const token=currentGuestToken();if(!token)return;guestPollBusy=true;try{const data=await B.guest(token);if(sameGuestRoute(token)&&!busy){if(data.confirmed){guestData=data;render()}else if(JSON.stringify(data.results)!==JSON.stringify(guestData.results)){guestData={...guestData,results:data.results};const panel=document.querySelector('#guest-results');if(panel&&guestResultsOpen)panel.outerHTML=guestResults(guestData)}}}
    catch(e){if(e.status===404&&sameGuestRoute(token)&&!busy){if(route().view==='join')await loadJoin(route().arg);else{guestError=e.message;guestData=null;render()}}}finally{guestPollBusy=false}
   }
  },2400);
- document.addEventListener('visibilitychange',()=>{if(!document.hidden&&account&&!busy&&!guestViews.has(route().view))loadWorkspace({notifyChanges:true,repaint:true})});
+ document.addEventListener('visibilitychange',()=>{if(!document.hidden&&account&&!busy&&!guestViews.has(route().view))loadWorkspace({repaint:true}).then(()=>loadNotices({toastNew:true}))});
 }else render();
 })();

@@ -15,7 +15,7 @@ const credentials = z.object({
   password: z.string().min(10,'Пароль должен содержать минимум 10 символов.').max(128)
 });
 const signup = credentials.extend({name});
-const safeUser = (u: {id:string;email:string;name:string}) => ({id:u.id,email:u.email,name:u.name});
+const safeUser = (u: {id:string;email:string;name:string;bio:string;platforms:string[]}) => ({id:u.id,email:u.email,name:u.name,bio:u.bio,platforms:u.platforms});
 export type Account = ReturnType<typeof safeUser>;
 
 function sessionCookie(req: Request) {
