@@ -3,9 +3,9 @@
  'use strict';
  const clean=(value,max=160)=>String(value??'').trim().slice(0,max);
  const TYPES={
-  'hook.preview':()=>({tone:'success',icon:'check',title:'Тестовое уведомление',body:'Босс на связи!',meta:'Проверка хука · данные не меняются',duration:5500}),
+  'hook.preview':()=>({tone:'success',icon:'check',title:'Тестовое уведомление',body:'Босс на связи!',meta:'Проверка хука · данные не меняются',duration:4800}),
   'meeting.created':p=>({tone:'success',icon:'calendar',title:'Встреча создана',body:clean(p.meeting),meta:p.total?'Участников: '+p.total+' · можно отправить приглашение':'Приглашение готово',action:p.href?'К встрече':null,href:p.href}),
-  'vote.received':p=>({tone:'success',icon:'vote',title:p.updated?'Ответ обновлён':'Новый ответ',body:[clean(p.person,60),clean(p.meeting,100)].filter(Boolean).join(' · '),meta:p.answered===p.total?'Все участники ответили':p.answered+' из '+p.total+' ответили',action:p.href?'К встрече':null,href:p.href,duration:6500,progress:[p.answered,p.total]}),
+  'vote.received':p=>({tone:'success',icon:'vote',title:p.updated?'Ответ обновлён':'Новый ответ',body:[clean(p.person,60),clean(p.meeting,100)].filter(Boolean).join(' · '),meta:p.answered===p.total?'Все участники ответили':p.answered+' из '+p.total+' ответили',action:p.href?'К встрече':null,href:p.href,duration:5600,progress:[p.answered,p.total]}),
   'vote.saved':p=>({tone:'success',icon:'check',title:p.updated?'Ответ обновлён':'Ответ сохранён',body:clean(p.meeting),meta:p.local?'Ответ учтён в результатах встречи':'Передайте ссылку с ответом организатору'}),
   'meeting.confirmed':p=>({tone:'success',icon:'calendar-check',title:'Встреча подтверждена',body:clean(p.meeting),meta:clean(p.when)}),
   'meeting.deleted':p=>({tone:'neutral',icon:'trash',title:'Встреча удалена',body:clean(p.meeting),meta:'Из этого браузера'}),
@@ -80,22 +80,21 @@
   }
   const close=make('button','notice-close');close.type='button';close.setAttribute('aria-label','Закрыть уведомление');close.innerHTML=svg('<path d="m7 7 10 10M17 7 7 17"/>',19);close.addEventListener('click',()=>dismiss(item.id)); 
   const countdown=make('div','notice-countdown');countdown.setAttribute('aria-hidden','true');const bar=make('i');countdown.append(bar);
-  card.append(icon,copy,close,countdown);
-  item.card=card;item.bar=bar;item.abort=new AbortController();item.remaining=d.duration||5200;item.holds=new Set();item.phase='enter';
+  const crack=make('span','notice-crack');crack.setAttribute('aria-hidden','true');
+  crack.innerHTML='<svg viewBox="0 0 64 34" fill="none" xmlns="http://www.w3.org/2000/svg"><g class="crack-shadow" stroke="currentColor" stroke-width="1.7" stroke-linecap="square" stroke-linejoin="miter"><path pathLength="1" d="M32 34 31 26 36 21 32 14 38 9 37 2M31 26 22 23 18 17 10 15M36 21 45 19 50 13 57 12M32 14 24 11 22 5M45 19 49 25 58 26M31 26 26 31 18 32"/></g><g class="crack-light" stroke="currentColor" stroke-width=".8" stroke-linecap="square" stroke-linejoin="miter"><path pathLength="1" d="M32 34 31 26 36 21 32 14 38 9 37 2M31 26 22 23 18 17 10 15M36 21 45 19 50 13 57 12M32 14 24 11 22 5M45 19 49 25 58 26M31 26 26 31 18 32"/></g></svg>';
+  card.append(icon,copy,close,crack,countdown);
+  item.card=card;item.bar=bar;item.abort=new AbortController();item.remaining=d.duration||4800;item.holds=new Set();item.phase='enter';item.entranceDone=false;item.card.dataset.phase='enter';
   if(document.hidden)item.holds.add('document');
-  card.addEventListener('pointerenter',()=>hold(item,'pointer'));card.addEventListener('pointerleave',()=>release(item,'pointer'));
+  // A card can slide under a parked mouse during the hook. Do not pause until
+  // it is readable; even deliberate hover pauses are bounded.
+  card.addEventListener('pointerenter',()=>{if(item.phase!=='shown'||item.hoverUsed)return;item.hoverUsed=true;hold(item,'pointer');clearTimeout(item.hoverTimer);item.hoverTimer=setTimeout(()=>release(item,'pointer'),1400)});card.addEventListener('pointerleave',()=>{clearTimeout(item.hoverTimer);release(item,'pointer')});
   card.addEventListener('focusin',()=>hold(item,'focus'));card.addEventListener('focusout',e=>{if(!card.contains(e.relatedTarget))release(item,'focus')});
   return card;
  }
  async function defaultEnter(item){
   if(reduced())return;
   const card=item.card,rect=card.getBoundingClientRect(),distance=rect.bottom+28;
-  const a=card.animate([
-   {transform:'translate3d(0,-'+distance+'px,0) rotate(-4deg) scale(.96)',opacity:1,offset:0,easing:'cubic-bezier(.24,.62,.32,1)'},
-   {transform:'translate3d(0,10px,0) rotate(.65deg) scale(1.015)',opacity:1,offset:.67,easing:'cubic-bezier(.2,.8,.2,1)'},
-   {transform:'translate3d(0,-3px,0) rotate(-.14deg) scale(1)',opacity:1,offset:.84},
-   {transform:'translate3d(0,0,0) rotate(0) scale(1)',opacity:1,offset:1}
-  ],{duration:620,easing:'linear',fill:'both'});
+  const a=card.animate([{transform:'translate3d(0,-'+distance+'px,0)',opacity:0},{transform:'translate3d(0,0,0)',opacity:1}],{duration:380,easing:'cubic-bezier(.22,1,.36,1)',fill:'both'});
   item.animation=a;try{await a.finished}catch{}finally{a.cancel();if(item.animation===a)item.animation=null}
  }
  function announce(item){
@@ -107,39 +106,51 @@
   const item=queue.shift();active=item;setTop();
   root.RitmMotion?.interruptPage?.();host.replaceChildren(showCard(item));announce(item);
   events.dispatchEvent(new CustomEvent('before-enter',{detail:{id:item.id,type:item.detail.type,element:item.card}}));
-  const enter=async()=>{
-   if((item.detail.type==='hook.preview'||!reduced())&&entranceAdapter){
-    try{await entranceAdapter({element:item.card,detail:{...item.detail},getRect:()=>item.card.getBoundingClientRect(),playDefault:()=>defaultEnter(item),signal:item.abort.signal})}
-    catch(e){if(!item.abort.signal.aborted)await defaultEnter(item)}
-   }else await defaultEnter(item);
+  const markShown=()=>{
    if(active!==item||item.abort.signal.aborted||item.phase!=='enter')return;
    if(item.detail.type==='hook.preview'&&!item.card.dataset.hookMode){item.card.dataset.hookMode='fallback';const meta=item.card.querySelector('.notice-meta');if(meta)meta.textContent='3D-режим недоступен. Проверьте WebGL2.'}
-   item.phase='shown';events.dispatchEvent(new CustomEvent('shown',{detail:{id:item.id,type:item.detail.type,element:item.card}}));resume(item);
+   item.phase='shown';item.card.dataset.phase='shown';events.dispatchEvent(new CustomEvent('shown',{detail:{id:item.id,type:item.detail.type,element:item.card}}));resume(item);
+  };
+  const enter=async()=>{
+   try{
+    if((item.detail.type==='hook.preview'||!reduced())&&entranceAdapter){
+     try{await entranceAdapter({element:item.card,detail:{...item.detail},getRect:()=>item.card.getBoundingClientRect(),playDefault:()=>defaultEnter(item),onSettled:markShown,signal:item.abort.signal})}
+     catch(e){if(!item.abort.signal.aborted)await defaultEnter(item)}
+    }else await defaultEnter(item);
+   }finally{item.entranceDone=true;markShown();if(active===item&&item.phase==='exit'&&item.exitDone)removeItem(item)}
   };
   enter();
  }
  function resume(item){
   if(active!==item||item.phase!=='shown'||item.holds.size||item.timer)return;
   if(item.remaining<=0){dismiss(item.id);return}
-  item.started=performance.now();const ratio=item.remaining/(item.detail.duration||5200);
+  item.started=performance.now();const ratio=item.remaining/(item.detail.duration||4800);
   item.bar.style.transform='scaleX('+ratio+')';
   if(!reduced()){
    item.countdown=item.bar.animate([{transform:'scaleX('+ratio+')'},{transform:'scaleX(0)'}],{duration:item.remaining,easing:'linear',fill:'forwards'});
   }
-  item.timer=setTimeout(()=>{item.timer=null;dismiss(item.id)},item.remaining);
+  item.timer=setTimeout(()=>{item.timer=null;dismiss(item.id,true)},item.remaining);
  }
  function hold(item,why){
-  item.holds.add(why);if(item.timer){clearTimeout(item.timer);item.timer=null;item.remaining=Math.max(0,item.remaining-(performance.now()-item.started));item.countdown?.cancel();item.countdown=null;item.bar.style.transform='scaleX('+item.remaining/(item.detail.duration||5200)+')'}
+  item.holds.add(why);if(item.timer){clearTimeout(item.timer);item.timer=null;item.remaining=Math.max(0,item.remaining-(performance.now()-item.started));item.countdown?.cancel();item.countdown=null;item.bar.style.transform='scaleX('+item.remaining/(item.detail.duration||4800)+')'}
  }
  function release(item,why){item.holds.delete(why);resume(item)}
- async function dismiss(id){
+ function removeItem(item){
+  if(active!==item)return;clearTimeout(item.hoverTimer);host.replaceChildren();active=null;events.dispatchEvent(new CustomEvent('dismissed',{detail:{id:item.id,type:item.detail.type}}));next();
+ }
+ async function dismiss(id,automatic=false){
   const item=active;if(!item||item.id!==id||item.phase==='exit')return false;
-  item.phase='exit';item.abort.abort();clearTimeout(item.timer);item.animation?.cancel();item.countdown?.cancel();
+  item.phase='exit';item.card.dataset.phase='exit';clearTimeout(item.timer);clearTimeout(item.hoverTimer);item.animation?.cancel();item.countdown?.cancel();
+  // A timed dismissal hides the card independently of the already-landed
+  // hook; the actor can finish the flip even on slow hardware.
+  if(!automatic)item.abort.abort();
+  item.card.style.pointerEvents='none';
   if(!reduced()){
-   const a=item.card.animate([{transform:'translateY(0)',opacity:1},{transform:'translateY(-28px) scale(.97)',opacity:0}],{duration:220,easing:'ease-in',fill:'forwards'});
-   item.animation=a;try{await a.finished}catch{}a.cancel();
-  }
-  if(active===item){host.replaceChildren();active=null;events.dispatchEvent(new CustomEvent('dismissed',{detail:{id:item.id,type:item.detail.type}}));next()}
+   const a=item.card.animate([{transform:'translateY(0)',opacity:1},{transform:'translateY(-12px)',opacity:0}],{duration:280,easing:'cubic-bezier(.45,0,.7,1)',fill:'forwards'});
+   item.animation=a;try{await a.finished}catch{}item.card.style.opacity='0';a.cancel();
+  }else item.card.style.opacity='0';
+  item.card.style.visibility='hidden';item.exitDone=true;
+  if(item.entranceDone||!automatic)removeItem(item);
   return true;
  }
  document.addEventListener('visibilitychange',()=>{if(active){if(document.hidden)hold(active,'document');else release(active,'document')}});

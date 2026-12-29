@@ -37,7 +37,7 @@
   // Native transition unsupported or a notification is already arriving:
   // paint immediately, only animate opacity on the work surface.
   render();const main=document.getElementById('main');
-  if(main&&document.body.dataset.view!=='home')run(main,[{opacity:.55},{opacity:1}],{duration:280,easing:'cubic-bezier(.22,1,.36,1)'});
+  if(main&&document.body.dataset.view!=='home')run(main,[{opacity:.12},{opacity:1}],{duration:330,easing:'cubic-bezier(.22,1,.36,1)'});
  }
  window.addEventListener('resize',syncNav,{passive:true});document.fonts?.addEventListener('loadingdone',syncNav);
  document.addEventListener('ritm:motion',()=>{if(!canAnimate())stop()});reduced.addEventListener?.('change',()=>{if(!canAnimate())stop()});

@@ -93,6 +93,11 @@ export function poseAt(s,t,w,h,rect,homeRig=null){
  const mirror=!!actual&&anchorX>x-bodySize*.17;
  return {bodySize,x,feet,w,h,mobile,home,anchorX,mirror,live:!!actual};
 }
+function markCrack(element,layout,rect){
+ if(element.dataset.hookCracked)return;
+ element.style.setProperty('--crack-x',((layout.anchorX-rect.left)/Math.max(1,rect.width)*100).toFixed(3)+'%');
+ element.dataset.hookCracked='true';
+}
 export function timeline(s,t,layout,rect,element,livePalm=null,phaseName='gesture',realTime=0,phaseU=0){
  const {bodySize,x,feet,w,mobile,home,anchorX,mirror,live}=layout;
  const {actor,action,flipAction,mixer,model,hook,chain,shadow}=s;
@@ -121,6 +126,10 @@ export function timeline(s,t,layout,rect,element,livePalm=null,phaseName='gestur
  element.style.transform='translate3d(0,'+nominal.toFixed(2)+'px,0)';
  const cardOffset=element.getBoundingClientRect().bottom-rect.bottom;
  const attach=vec(anchorX,-(rect.bottom+cardOffset)+2,42);
+ // The glass fractures only on physical contact, precisely at the same
+ // anchor as the tip of the hook. Fallback notifications stay intact.
+ if(phaseName==='gesture'&&t>=timing.catch)markCrack(element,layout,rect);
+
  const angleHeld=t<1.17?mix(Math.PI,2*Math.PI-1.15,ease(span(t,.94,1.17))):mix(-1.15,-Math.PI/2,ease(span(t,1.17,timing.cast)));
  const rotation=angle=>{const q=new T.Quaternion().setFromAxisAngle(Z,mirror?-angle:angle);if(mirror)q.multiply(new T.Quaternion().setFromAxisAngle(Y,Math.PI));return q};
  const holdQ=rotation(t>=timing.recover?mix(-1.45,-Math.PI,ease(span(t,timing.recover,timing.stow))):angleHeld);
@@ -150,7 +159,7 @@ export function timeline(s,t,layout,rect,element,livePalm=null,phaseName='gestur
  s.canvas.dataset.socket=socket.toArray().map(n=>n.toFixed(1)).join(',');
  if(live&&!hook.visible&&!chain.count){s.canvas.style.visibility='hidden'}else{s.canvas.style.visibility='';s.renderer.render(s.scene,s.camera)}
 }
-async function entrance({element,detail,getRect,playDefault,signal}){
+async function entrance({element,detail,getRect,playDefault,signal,onSettled}){
  const preview=detail.type==='hook.preview';
  function diagnosis(message){
   if(!preview)return;const m=element.querySelector('.notice-meta');if(m)m.textContent=message;element.dataset.hookMode='fallback';
@@ -208,6 +217,7 @@ async function entrance({element,detail,getRect,playDefault,signal}){
      {transform:'translate3d(0,4px,0)',offset:(settle-.055)/settle,easing:'ease-out'},
      {transform:'translate3d(0,0,0)',offset:1}
     ],{duration:settle*1000,fill:'both'});
+    cardAnimation.finished.then(()=>{if(!signal.aborted){markCrack(element,layout,rect);onSettled?.()}}).catch(()=>{});
    }
    const wall=(now-started)/1000,flipStart=prep+HOOK_SECONDS;
    let real,phaseName,u,t;
