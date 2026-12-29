@@ -33,8 +33,6 @@ body:not([data-view=home]) .field :is(input,textarea,select),body:not([data-view
 body:not([data-view=home]) .field :is(input,textarea,select):focus,body:not([data-view=home]) .input:focus{outline:2px solid var(--accent);outline-offset:1px}
 .ritm-notice{background:var(--surface);color:var(--ink);border-color:var(--line)}
 [data-theme=dark] .ritm-notice{background:var(--surface);color:var(--ink);border-color:var(--line)}
-.ritm-notice[data-tone=neutral]{--notice-accent:var(--accent)}
-[data-theme=dark] .ritm-notice[data-tone=neutral]{--notice-accent:var(--accent)}
 .notice-title{font-family:var(--display-font);letter-spacing:-.01em}
 .notice-copy{line-height:1.5}
 /* One shared navigation and a compositor-driven page dissolve. The top bar stays put. */

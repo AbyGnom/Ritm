@@ -16,3 +16,17 @@ assert.equal(describe('vote.received',{...d[0],href:'javascript:alert(1)'}).href
 assert.equal(describe('vote.saved',{meeting:'X',local:false}).meta,'Передайте ссылку с ответом организатору');
 assert.equal(describe('meeting.created',{meeting:'X',total:3}).title,'Встреча создана');
 console.log('PASS notifications: real new/edited/empty ballots, duplicates, completed count, demo suppression and local links');
+
+for(const title of ['Аккаунт подключён','Профиль сохранён','Вы вступили в компанию','Ссылка обновлена']){
+ const confirmation=describe('success',{title});
+ assert.deepEqual([confirmation.tone,confirmation.icon,confirmation.title],['success','check',title]);
+}
+assert.deepEqual([describe('info').tone,describe('info').icon],['neutral','info']);
+assert.deepEqual([describe('warning').tone,describe('warning').icon],['warning','alert']);
+assert.deepEqual([describe('error').tone,describe('error').icon],['error','alert']);
+assert.equal(describe('meeting.access-approved').tone,'success');
+assert.equal(describe('meeting.access-request').tone,'neutral');
+assert.equal(describe('chat.message').tone,'neutral');
+assert.equal(describe('chat.announcement').tone,'neutral');
+assert.equal(describe('meeting.deleted').tone,'success');
+console.log('PASS notifications: distinct success, neutral, warning and error semantics');
