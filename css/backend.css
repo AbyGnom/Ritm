@@ -171,3 +171,8 @@ body:not([data-view=home]) .server-guest .page-intro h1{
  .inbox-row{display:grid;grid-template-columns:30px minmax(0,1fr);column-gap:9px;row-gap:7px}
  .inbox-row .btn{grid-column:2;justify-self:start}
 }
+
+.access-request-row{display:grid;gap:12px;padding-block:12px;border-top:1px solid var(--subline)}
+.access-request-row .server-guest-name{min-width:0}
+.access-request-row .small{overflow-wrap:anywhere}
+.access-request-row .actions{flex-wrap:wrap}

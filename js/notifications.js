@@ -12,6 +12,8 @@
   'chat.announcement':p=>({tone:'success',icon:'info',title:'Новый анонс',body:clean(p.body,140),meta:clean(p.company,60),action:'В чат',href:p.href}),
   'chat.poll':p=>({tone:'success',icon:'vote',title:'Голосование в чате',body:clean(p.body,140),meta:clean(p.company,60),action:'В чат',href:p.href}),
   'company.joined':p=>({tone:'success',icon:'check',title:'Новый участник компании',body:clean(p.person,60),meta:clean(p.company,60),action:'В чат',href:p.href}),
+  'meeting.access-request':p=>({tone:'neutral',icon:'info',title:'Запрос на подключение',body:[clean(p.person,60),clean(p.meeting,100)].filter(Boolean).join(' · '),action:'Проверить',href:p.href}),
+  'meeting.access-approved':p=>({tone:'success',icon:'check',title:'Приглашение принято',body:clean(p.meeting),action:'К встрече',href:p.href}),
   'meeting.deleted':p=>({tone:'neutral',icon:'trash',title:'Встреча удалена',body:clean(p.meeting),meta:'Из этого браузера'}),
   'copy.success':p=>({tone:'success',icon:'copy',title:'Скопировано',body:clean(p.body)||'Можно вставить в чат'}),
   'error':p=>({tone:'error',icon:'alert',title:p.title||'Не удалось выполнить действие',body:clean(p.message,220),duration:8000}),

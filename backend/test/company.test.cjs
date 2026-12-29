@@ -73,7 +73,7 @@ test('real company membership, immutable chat authors, poll and announcement per
  const past=ok(await req(path+'/chat',{cookie:x.cookie})).messages.find(v=>v.id===sent.id);assert.equal(past.own,false);assert.equal(past.currentAuthor,false);
  assert.equal(ok(await req('/workspace',{cookie:x.cookie})).meetings[0].confirmed.slotId,m.slots[1].id);
  const repeated=ok(await post('/meetings',o.cookie,{...plan(),groupId:g,title:'Next company meeting'}),201);
- assert.equal(repeated.invites.length,0);assert.equal(repeated.shareToken,null);
+ assert.equal(repeated.invites.length,0);assert(repeated.shareToken);
  const next=ok(await req('/workspace',{cookie:x.cookie})).meetings.find(y=>y.id===repeated.id);assert(next.myParticipantId);assert.equal(next.answered,false);assert.equal(next.suggested,false);
  assert.equal((await put('/member-meetings/'+repeated.id+'/vote',joined.cookie,{choices:[]})).status,404);
  ok(await put('/member-meetings/'+repeated.id+'/vote',x.cookie,{choices:[repeated.slots[0].id]}));

@@ -11,7 +11,7 @@ import { AuthModule } from './auth.module';
 import { MeetingsModule } from './meetings.module';
 import { CompaniesModule } from './companies.module';
 @Controller()
-class HealthController { constructor(private readonly db:PrismaService){} @Get('health') async health(){try{await this.db.$queryRaw`SELECT 1`;return {ok:true,version:'0.2.0'}}catch{throw new ServiceUnavailableException('База данных недоступна.')}} }
+class HealthController { constructor(private readonly db:PrismaService){} @Get('health') async health(){try{await this.db.$queryRaw`SELECT 1`;return {ok:true,version:'0.2.1'}}catch{throw new ServiceUnavailableException('База данных недоступна.')}} }
 @Module({imports:[DatabaseModule,AuthModule,MeetingsModule,CompaniesModule],controllers:[HealthController]})
 class AppModule{}
 async function bootstrap(){

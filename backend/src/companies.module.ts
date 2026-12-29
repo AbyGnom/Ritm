@@ -90,6 +90,7 @@ class CompaniesService{
    await tx.companyMember.update({where:{id:m.id},data:{userId:user.id,joinId:null,joinExpiresAt:null}});
    await tx.meetingParticipant.updateMany({where:{companyMemberId:m.id,meeting:{deletedAt:null,confirmedSlotId:null}},data:{userId:user.id,claimHash:null}});
    await tx.guestInvite.updateMany({where:{participant:{companyMemberId:m.id}},data:{revokedAt:new Date()}});
+   await tx.meetingAccessRequest.updateMany({where:{participant:{companyMemberId:m.id},decision:"pending"},data:{decision:"declined"}});
    await publishNotices(tx,[m.company.ownerId],'company.joined',{company:m.company.name,person:m.name,href:'#group/'+m.companyId},user.id);
    return {companyId:m.companyId};
   },{timeout:15000})
@@ -100,6 +101,7 @@ class CompaniesService{
    const m=await tx.companyMember.findFirst({where:{id:memberId,companyId:id,role:MemberRole.MEMBER}});if(!m)throw missing();if(!m.userId)throw new ConflictException('Участник ещё не подключён к чату.');
    await tx.$queryRaw`SELECT id FROM "Meeting" WHERE "companyId"=${id}::uuid ORDER BY id FOR UPDATE`;
    await tx.companyMember.update({where:{id:m.id},data:{userId:null,joinId:null,joinExpiresAt:null}});
+   await tx.meetingAccessRequest.updateMany({where:{participant:{companyMemberId:m.id},decision:"pending"},data:{decision:"declined"}});
    await tx.meetingParticipant.updateMany({where:{companyMemberId:m.id,meeting:{deletedAt:null,confirmedSlotId:null}},data:{userId:null,claimHash:null}});
    // The next account must not inherit the previous person's opt-in preferences.
    await tx.vote.updateMany({where:{participant:{companyMemberId:m.id},remember:true},data:{remember:false}});

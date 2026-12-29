@@ -32,6 +32,7 @@ model User {
   platforms    String[]           @default([])
   bio          String             @default("")
   notifications Notification[]
+  accessRequests MeetingAccessRequest[]
 }
 
 model ExternalIdentity {
@@ -139,6 +140,7 @@ model MeetingParticipant {
   vote            Vote?
   invite          GuestInvite?
   claimHash       String?
+  accessRequests  MeetingAccessRequest[]
   @@unique([meetingId, nameKey])
   @@unique([meetingId, claimHash])
   @@index([userId])
@@ -208,4 +210,16 @@ model Notification {
   readAt      DateTime?
   @@index([recipientId, createdAt])
   @@index([recipientId, readAt])
+}
+
+model MeetingAccessRequest {
+  id            String             @id @default(uuid()) @db.Uuid
+  participantId String             @db.Uuid
+  participant   MeetingParticipant @relation(fields: [participantId], references: [id], onDelete: Cascade)
+  userId        String             @db.Uuid
+  user          User               @relation(fields: [userId], references: [id], onDelete: Cascade)
+  decision      String             @default("pending")
+  createdAt     DateTime           @default(now())
+  @@unique([participantId, userId])
+  @@index([userId])
 }
