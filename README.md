@@ -90,3 +90,8 @@
 - A company has its own text chat alongside membership and meeting history. Open it from Companies or a saved meeting.
 - Text messages, sender, and date are stored only in the current browser. The demo identity selector lets you switch between saved members, and storage events synchronize same-origin tabs without replacing the draft. No server, real authentication, simulated incoming messages, or cross-device delivery has been added.
 - The local adapter saves messages independently of meeting state and of one another, validates input and isolates company histories; the UI uses text-only rendering. It can later be replaced with a server-backed adapter.
+
+### 0.12.1
+- Company chat has a compact meeting HUD with live vote count, direct voting for the selected local participant, and results. Confirmation replaces the poll status with the agreed time.
+- Share structured poll/result cards from meeting history, the composer picker, or meeting results; cards reference the actual meeting, never a copied result. Deleted meetings retain their title without a broken vote link.
+- The composer can publish a highlighted announcement; poll sharing keeps any text draft. Opening and closing the meeting picker, card entrances, and progress indicators respect the existing motion mode. All delivery remains local to the browser.
