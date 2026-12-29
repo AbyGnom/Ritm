@@ -5,6 +5,7 @@ import { randomBytes, createHash, scrypt, timingSafeEqual } from 'node:crypto';
 import { z } from 'zod';
 import { PrismaService } from './prisma.service';
 import { name, parse } from './validation';
+import { consumeLoginCode } from './verified-identity';
 
 const hash = (token: string) => createHash('sha256').update(token).digest('hex');
 const cookieName = 'ritm_session';
@@ -15,7 +16,8 @@ const credentials = z.object({
   password: z.string().min(10,'Пароль должен содержать минимум 10 символов.').max(128)
 });
 const signup = credentials.extend({name});
-const safeUser = (u: {id:string;email:string;name:string;bio:string;platforms:string[]}) => ({id:u.id,email:u.email,name:u.name,bio:u.bio,platforms:u.platforms});
+export const accountInclude={identities:{where:{verifiedAt:{not:null}},select:{provider:true}}} satisfies Prisma.UserInclude;
+export const safeUser = (u: {id:string;email:string|null;name:string;bio:string;platforms:string[];identities?:{provider:string}[]}) => ({id:u.id,email:u.email,name:u.name,bio:u.bio,platforms:u.platforms,verifiedPlatforms:u.identities?.map(i=>i.provider)||[]});
 export type Account = ReturnType<typeof safeUser>;
 
 function sessionCookie(req: Request) {
@@ -44,7 +46,7 @@ export class AuthService {
   }
   async current(req: Request): Promise<Account|null> {
     const token=sessionCookie(req);
-    const session=token?await this.db.session.findUnique({where:{tokenHash:hash(token)},include:{user:true}}):null;
+    const session=token?await this.db.session.findUnique({where:{tokenHash:hash(token)},include:{user:{include:accountInclude}}}):null;
     const user=session&&session.expiresAt>new Date()?safeUser(session.user):null;
     // A tab may still show account A after another tab signs into B. Never
     // authorize a stale action using B's cookie merely because it's valid.
@@ -68,10 +70,16 @@ export class AuthService {
   }
   async login(req: Request,res: Response,raw: unknown) {
     this.limit(req);const input=parse(credentials,raw);
-    const user=await this.db.user.findUnique({where:{email:input.email}});
+    const user=await this.db.user.findUnique({where:{email:input.email},include:accountInclude});
     // Run the same expensive operation for nonexistent accounts to limit timing enumeration.
     const expected=user?.passwordHash||'scrypt-v1:'+'0'.repeat(32)+':'+'0'.repeat(128);
-    if(!await checkPassword(input.password,expected)||!user)throw new UnauthorizedException('Неверный email или пароль.');
+    if(!await checkPassword(input.password,expected)||!user?.passwordHash)throw new UnauthorizedException('Неверный email или пароль.');
+    const old=sessionCookie(req);if(old)await this.db.session.deleteMany({where:{tokenHash:hash(old)}});
+    return this.issue(safeUser(user),res);
+  }
+  async loginExternal(req:Request,res:Response,raw:unknown){
+    this.limit(req);const input=parse(z.object({code:z.string().trim().regex(/^w_[A-Za-z0-9_-]{32}$/,'Введите одноразовый код из бота.')}),raw);
+    const user=await consumeLoginCode(this.db,input.code);
     const old=sessionCookie(req);if(old)await this.db.session.deleteMany({where:{tokenHash:hash(old)}});
     return this.issue(safeUser(user),res);
   }
@@ -86,6 +94,7 @@ export class AuthController {
   @Get('me') async me(@Req() req:Request){return {user:await this.auth.current(req)}}
   @Post('register') async register(@Req() req:Request,@Res({passthrough:true}) res:Response,@Body() raw:unknown){return {user:await this.auth.register(req,res,raw)}}
   @Post('login') async login(@Req() req:Request,@Res({passthrough:true}) res:Response,@Body() raw:unknown){return {user:await this.auth.login(req,res,raw)}}
+  @Post('external') async external(@Req() req:Request,@Res({passthrough:true}) res:Response,@Body() raw:unknown){return {user:await this.auth.loginExternal(req,res,raw)}}
   @Post('logout') async logout(@Req() req:Request,@Res({passthrough:true}) res:Response){return this.auth.logout(req,res)}
 }
 @Module({controllers:[AuthController],providers:[AuthService],exports:[AuthService]})

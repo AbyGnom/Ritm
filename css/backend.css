@@ -188,3 +188,21 @@ body:not([data-view=home]) .server-guest .page-intro h1{
 
 .inbox-important{margin-bottom:20px;border-color:var(--line)}
 .inbox-list [data-notice-more]{margin-top:16px}
+
+/* Verified cross-platform access */
+#integration-panel{margin-top:24px}
+.integration-row,.integration-invite,.identity-mode{border:1px solid var(--subline);padding:16px;min-width:0}
+.integration-row .spaced{gap:12px;flex-wrap:wrap}
+.integration-row .btn,.integration-invite .btn{align-self:flex-start}
+.integration-row input,.integration-invite input{min-width:0}
+.platform-tag.verified,.chat-platform.verified{color:var(--ink);border-color:var(--line);font-weight:700}
+.server-auth-tabs{grid-template-columns:repeat(3,minmax(0,1fr))}
+.server-auth-tabs .btn{white-space:normal;min-width:0;padding-inline:8px}
+.identity-mode .check{align-items:flex-start}
+.identity-mode .small{margin-top:8px}
+@media(max-width:420px){.integration-row,.integration-invite,.identity-mode{padding:12px}.server-auth-tabs .btn{font-size:12px}}
+.server-profile #integration-panel{margin-top:0}
+@media(min-width:1000px){
+  .server-profile{grid-template-columns:repeat(2,minmax(0,1fr));align-items:start;gap:24px 36px}
+  .server-profile .page-intro{grid-column:1/-1}
+}

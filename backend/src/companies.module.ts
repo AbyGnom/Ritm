@@ -3,7 +3,7 @@ import type {Request} from 'express';
 import {Prisma, MemberRole, MessageKind} from '@prisma/client';
 import {createHmac, timingSafeEqual, randomUUID} from 'node:crypto';
 import {z} from 'zod';
-import {AuthModule,AuthService,Account} from './auth.module';
+import {AuthModule,AuthService,Account,safeUser,accountInclude} from './auth.module';
 import {PrismaService} from './prisma.service';
 import {parse,uuid} from './validation';
 import {publishNotices} from './notices';
@@ -125,7 +125,7 @@ class CompaniesService{
    return {ok:true};
   },{timeout:15000})
  }
- async profile(user:Account,raw:unknown){const input=parse(profileSchema,raw);return this.db.user.update({where:{id:user.id},data:{bio:input.bio,platforms:[...new Set(input.platforms)]},select:{id:true,name:true,email:true,bio:true,platforms:true}})}
+ async profile(user:Account,raw:unknown){const input=parse(profileSchema,raw);return safeUser(await this.db.user.update({where:{id:user.id},data:{bio:input.bio,platforms:[...new Set(input.platforms)]},include:accountInclude}))}
  async notifications(user:Account,before?:string){
   return this.db.$transaction(async tx=>{
    const cursor=before?await tx.notification.findFirst({where:{id:parse(uuid,before),recipientId:user.id}}):null;

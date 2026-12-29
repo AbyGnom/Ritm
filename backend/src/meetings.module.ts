@@ -9,8 +9,9 @@ import { PrismaService } from './prisma.service';
 import { name, nameKey, parse, uuid } from './validation';
 import {publishNotices} from './notices';
 import {companyIdentityTag} from './identity-tag';
+import {hasVerifiedIdentity} from './verified-identity';
 
-const listInclude = { company:true, slots:{orderBy:{startAt:'asc' as const}}, participants:{include:{vote:{include:{choices:true}},invite:true,accessRequests:{where:{decision:"pending"},include:{user:{select:{name:true,email:true}}},orderBy:{createdAt:"asc" as const}}},orderBy:{role:'desc' as const}} } satisfies Prisma.MeetingInclude;
+const listInclude = { company:true, slots:{orderBy:{startAt:'asc' as const}}, participants:{include:{vote:{include:{choices:true}},invite:true,accessRequests:{where:{decision:"pending"},include:{user:{select:{name:true,email:true,identities:{where:{verifiedAt:{not:null}},select:{provider:true,displayName:true,username:true}}}}},orderBy:{createdAt:"asc" as const}}},orderBy:{role:'desc' as const}} } satisfies Prisma.MeetingInclude;
 type Meeting = Prisma.MeetingGetPayload<{include:typeof listInclude}>;
 type Tx=Prisma.TransactionClient;
 const createSchema=z.object({
@@ -19,6 +20,7 @@ const createSchema=z.object({
   groupId:uuid.nullish(),note:z.string().trim().max(300).optional().default(''),
   guests:z.array(name).min(1,'Добавьте хотя бы одного гостя.').max(50),
   zone:z.string().min(1).max(70),
+  identityRequired:z.boolean().optional().default(false),
   slots:z.array(z.object({date:z.string().regex(/^\d{4}-\d{2}-\d{2}$/),start:z.string().regex(/^([01]\d|2[0-3]):[0-5]\d$/),end:z.string().regex(/^([01]\d|2[0-3]):[0-5]\d$/)})).min(1).max(12)
 });
 const voteSchema=z.object({choices:z.array(uuid).max(12),remember:z.boolean().optional().default(false)});
@@ -62,6 +64,16 @@ function inviteId(token:string|undefined,domain='ritm-guest-v1:'){
 }
 const SHARE_DOMAIN='ritm-share-v1:';
 const shareTokenFor=(id:string)=>id+'.'+signature(id,SHARE_DOMAIN);
+// Telegram start parameters and Discord commands can carry this same compact,
+// domain-separated, 132-bit signed shared invitation. Rotation revokes it.
+function botInviteFor(id:string){return 'j_'+id.replace(/-/g,'')+'_'+signature(id,'ritm-bot-share-v1:').slice(0,22);}
+function botInviteId(code:string){
+ const match=/^j_([a-f0-9]{32})_([A-Za-z0-9_-]{22})$/.exec(code);if(!match)throw noInvite();
+ const raw=match[1],id=raw.slice(0,8)+'-'+raw.slice(8,12)+'-'+raw.slice(12,16)+'-'+raw.slice(16,20)+'-'+raw.slice(20);
+ if(!timingSafeEqual(Buffer.from(botInviteFor(id)),Buffer.from(code)))throw noInvite();return id;
+}
+const requiresIdentity=()=>new ForbiddenException('Для этой встречи подключите подтверждённый Telegram или Discord.');
+
 const claimSchema=z.object({participantId:uuid});
 const resetSchema=z.object({clearResponse:z.literal(true)});
 function shareToken(req:Request){const value=req.headers.authorization;return typeof value==='string'&&value.startsWith('Share ')?value.slice(6):undefined}
@@ -78,12 +90,13 @@ export class MeetingsService {
    const votes:Record<string,string[]>={},recurring:Record<string,boolean>={};
    for(const p of participants)if(p.vote){votes[p.id]=p.vote.choices.map(c=>c.slotId);if(p.role===ParticipantRole.GUEST)recurring[p.id]=p.vote.remember}
    return {
-    id:m.id,title:m.title,host:host.name,hostId:host.id,group:m.company?.name||'',groupId:m.companyId,note:m.note,zone:m.zone,
+    id:m.id,title:m.title,host:host.name,hostId:host.id,group:m.company?.name||'',groupId:m.companyId,note:m.note,zone:m.zone,identityRequired:m.identityRequired,
     participants:participants.map(p=>({id:p.id,name:p.name,claimed:!!p.claimHash,registered:!!p.userId})),slots:m.slots.map(slotView),createdAt:m.createdAt.toISOString(),votes,recurring,suggestions:{},
     confirmed:m.confirmedSlotId&&m.confirmedAt?{slotId:m.confirmedSlotId,at:m.confirmedAt.toISOString()}:null,
     shareToken:participants.some(p=>p.role===ParticipantRole.GUEST&&(activeInvite(p)||p.userId))?shareTokenFor(m.sharedInviteId):null,
-    accessRequests:participants.filter(p=>!p.userId).flatMap(p=>p.accessRequests.map(q=>({id:q.id,participantName:p.name,accountName:q.user.name,email:q.user.email}))),
-    invites:participants.filter(activeInvite).map(p=>({participantId:p.id,name:p.name,claimed:!!p.claimHash,token:tokenFor(p.invite!.id),expiresAt:p.invite!.expiresAt.toISOString()}))
+    botInvite:botInviteFor(m.sharedInviteId),
+    accessRequests:participants.filter(p=>!p.userId).flatMap(p=>p.accessRequests.map(q=>({id:q.id,participantName:p.name,accountName:q.user.name,email:q.user.email,identities:q.user.identities}))),
+    invites:m.identityRequired?[]:participants.filter(activeInvite).map(p=>({participantId:p.id,name:p.name,claimed:!!p.claimHash,token:tokenFor(p.invite!.id),expiresAt:p.invite!.expiresAt.toISOString()}))
    };
  }
  private async ownerMeeting(tx:Tx,ownerId:string,id:string){
@@ -97,14 +110,14 @@ export class MeetingsService {
  private async memberView(m:Meeting,user:Account,tx:Tx=this.db){
    const p=m.participants.find(p=>p.userId===user.id),host=m.participants.find(p=>p.role===ParticipantRole.HOST)!;
    const own=p?await this.guestView(m,p,tx):null;
-   return {id:m.id,memberOnly:true,title:m.title,host:host.name,group:m.company?.name||'',groupId:m.companyId,note:m.note,zone:m.zone,
+   return {id:m.id,memberOnly:true,title:m.title,host:host.name,group:m.company?.name||'',groupId:m.companyId,note:m.note,zone:m.zone,identityRequired:m.identityRequired,canVote:!!p&&(!m.identityRequired||user.verifiedPlatforms.length>0),
      participantName:p?.name||null,slots:m.slots.map(slotView),createdAt:m.createdAt.toISOString(),aggregate:rank(m),myParticipantId:p?.id||null,answered:!!p?.vote,
      choices:own?.choices||[],remember:own?.remember||false,suggested:own?.suggested||false,
      confirmed:m.confirmedSlotId&&m.confirmedAt?{slotId:m.confirmedSlotId,at:m.confirmedAt.toISOString()}:null};
  }
  async workspace(user:Account){
   return this.db.$transaction(async tx=>{
-   const companies=await tx.company.findMany({where:{OR:[{ownerId:user.id},{members:{some:{userId:user.id}}}]},include:{members:{include:{user:{select:{bio:true,platforms:true}}},orderBy:[{createdAt:'asc'},{id:'asc'}]}},orderBy:{createdAt:'desc'}});
+   const companies=await tx.company.findMany({where:{OR:[{ownerId:user.id},{members:{some:{userId:user.id}}}]},include:{members:{include:{user:{select:{bio:true,platforms:true,identities:{where:{verifiedAt:{not:null}},select:{provider:true}}}}},orderBy:[{createdAt:'asc'},{id:'asc'}]}},orderBy:{createdAt:'desc'}});
    const records=await tx.meeting.findMany({where:{deletedAt:null,OR:[{ownerId:user.id},{companyId:{in:companies.map(g=>g.id)}},{companyId:null,participants:{some:{userId:user.id}}}]},include:listInclude,orderBy:{createdAt:'desc'}});
    const own=records.filter(m=>m.ownerId===user.id).map(m=>this.ownerView(m));
    const meetings=await Promise.all(records.map(m=>m.ownerId===user.id?this.ownerView(m):this.memberView(m,user,tx)));
@@ -117,7 +130,7 @@ export class MeetingsService {
       else delete preferences[key];
     }
     return {id:g.id,name:g.name,host:g.members.find(p=>p.role===MemberRole.OWNER)?.name||user.name,guests:g.members.filter(p=>p.role!==MemberRole.OWNER).map(p=>p.name),
-      role:isOwner?'owner':'member',memberId:g.members.find(p=>p.userId===user.id)?.id,members:g.members.map(p=>({id:p.id,name:p.name,role:p.role.toLowerCase(),joined:!!p.userId,identity:companyIdentityTag(g.id,p.userId),invitePending:isOwner&&!!p.joinId&&!!p.joinExpiresAt&&p.joinExpiresAt>new Date(),platforms:p.user?.platforms||[],bio:p.user?.bio||''})),
+      role:isOwner?'owner':'member',memberId:g.members.find(p=>p.userId===user.id)?.id,members:g.members.map(p=>({id:p.id,name:p.name,role:p.role.toLowerCase(),joined:!!p.userId,identity:companyIdentityTag(g.id,p.userId),invitePending:isOwner&&!!p.joinId&&!!p.joinExpiresAt&&p.joinExpiresAt>new Date(),platforms:p.user?.platforms||[],verifiedPlatforms:p.user?.identities.map(i=>i.provider)||[],bio:p.user?.bio||''})),
       meetingIds:[...groupMeetings].reverse().map(m=>m.id),template:latest?.slots.map(s=>({date:s.date,start:s.start,end:s.end,preferred:s.id===latest.confirmed?.slotId}))||[],lastTitle:latest?.title,preferences};
    });
    return {accountId:user.id,meetings,groups,guestVotes:{},readOnly:false};
@@ -141,7 +154,7 @@ export class MeetingsService {
       const member=await tx.companyMember.upsert({where:{companyId_nameKey:{companyId,nameKey:keys[i]}},create:{companyId,name:people[i],nameKey:keys[i],role:i===0?MemberRole.OWNER:MemberRole.MEMBER,userId:i===0?user.id:null},update:i===0?{role:MemberRole.OWNER,userId:user.id}:{}});
       memberIds.set(keys[i],{id:member.id,userId:member.userId});
     }
-    const meeting=await tx.meeting.create({data:{ownerId:user.id,companyId,title:input.title,note:input.note,zone:input.zone,
+    const meeting=await tx.meeting.create({data:{ownerId:user.id,companyId,title:input.title,note:input.note,zone:input.zone,identityRequired:input.identityRequired,
       slots:{create:slots},participants:{create:people.map((p,i)=>({name:p,nameKey:keys[i],role:i===0?ParticipantRole.HOST:ParticipantRole.GUEST,userId:i===0?user.id:memberIds.get(keys[i])?.userId||null,companyMemberId:memberIds.get(keys[i])?.id}))}},include:listInclude});
     const host=meeting.participants.find(p=>p.role===ParticipantRole.HOST)!;
     await tx.vote.create({data:{participantId:host.id,choices:{create:meeting.slots.map(s=>({slotId:s.id}))}}});
@@ -178,7 +191,7 @@ export class MeetingsService {
    await this.lock(tx,id);
    const m=await tx.meeting.findFirst({where:{id,deletedAt:null,OR:[{company:{members:{some:{userId:user.id}}}},{companyId:null,participants:{some:{userId:user.id}}}]},include:listInclude});
    const p=m?.participants.find(p=>p.userId===user.id&&p.role===ParticipantRole.GUEST);
-   if(!m||!p)throw noMeeting();await this.replaceVote(tx,m,p.id,raw);
+   if(!m||!p)throw noMeeting();if(m.identityRequired&&!await hasVerifiedIdentity(tx,user.id))throw requiresIdentity();await this.replaceVote(tx,m,p.id,raw);
    return this.memberView((await tx.meeting.findUnique({where:{id},include:listInclude}))!,user,tx);
   })
  }
@@ -256,6 +269,7 @@ export class MeetingsService {
    const membership=m.companyId?await this.db.companyMember.findUnique({where:{companyId_userId:{companyId:m.companyId,userId:user.id}}}):null;
    if((p&&(!m.companyId||membership))||(membership&&m.participants.some(person=>person.companyMemberId===membership.id)))return {kind:'account',meetingId:m.id};
    if(membership)return {kind:'not-invited',accountName:user.name};
+   if(m.identityRequired&&!await hasVerifiedIdentity(this.db,user.id))return {kind:'verification-required',title:m.title,botInvite:personalId?null:botInviteFor(m.sharedInviteId),accountName:user.name};
    const match=m.participants.find(p=>p.role===ParticipantRole.GUEST&&p.nameKey===nameKey(user.name)&&activeInvite(p)&&(!personalId||p.invite?.id===personalId));
    if(!match)return {kind:'not-invited',accountName:user.name};
    const q=await this.db.meetingAccessRequest.findUnique({where:{participantId_userId:{participantId:match.id,userId:user.id}}});
@@ -265,6 +279,7 @@ export class MeetingsService {
    const id=inviteId(token,SHARE_DOMAIN),m=await this.sharedMeeting(this.db,id);
    if(user)return this.signedShareView(m,user);
    if(!m.participants.some(activeInvite))throw noInvite();
+   if(m.identityRequired)return {kind:'protected',title:m.title,botInvite:botInviteFor(m.sharedInviteId)};
    return this.shareView(m,key!);
  }
  async requestAccess(token:string|undefined,user:Account,personal=false){
@@ -272,6 +287,7 @@ export class MeetingsService {
    return this.db.$transaction(async tx=>{
      const initial=personal?(await this.guestMeeting(tx,shareId)).meeting:await this.sharedMeeting(tx,shareId);await this.lock(tx,initial.id);
      const m=personal?(await this.guestMeeting(tx,shareId)).meeting:await this.sharedMeeting(tx,shareId);
+     if(m.identityRequired&&!await hasVerifiedIdentity(tx,user.id))throw requiresIdentity();
      if(m.participants.some(p=>p.userId===user.id)||(m.companyId&&await tx.companyMember.findUnique({where:{companyId_userId:{companyId:m.companyId,userId:user.id}}})))throw new ConflictException('Ваш аккаунт уже связан с компанией или встречей. Откройте её из своих встреч.');
      const p=m.participants.find(p=>p.role===ParticipantRole.GUEST&&p.nameKey===nameKey(user.name)&&activeInvite(p)&&(!personal||p.invite?.id===shareId));
      if(!p)throw new ForbiddenException('Ваш аккаунт не указан в приглашении.');
@@ -282,6 +298,55 @@ export class MeetingsService {
      await publishNotices(tx,[m.ownerId],'meeting.access-request',{meeting:m.title,person:p.name,href:'#results/'+m.id});
      return {decision:'pending'};
    });
+ }
+ async validateBotInvitation(code:string){await this.sharedMeeting(this.db,botInviteId(code));}
+ async botInvitation(user:Account,code:string){
+   if(!await hasVerifiedIdentity(this.db,user.id))throw requiresIdentity();
+   const m=await this.sharedMeeting(this.db,botInviteId(code));
+   if(m.ownerId===user.id)return {kind:'account' as const,meetingId:m.id};
+   const membership=m.companyId?await this.db.companyMember.findUnique({where:{companyId_userId:{companyId:m.companyId,userId:user.id}}}):null;
+   const own=m.participants.find(p=>p.userId===user.id);
+   if(own&&(!m.companyId||membership))return {kind:'account' as const,meetingId:m.id};
+   if(membership)throw new ForbiddenException('В этой встрече у вас нет приглашения.');
+   const pending=await this.db.meetingAccessRequest.findFirst({where:{userId:user.id,participant:{meetingId:m.id},decision:'pending'}});
+   if(pending)return {kind:'pending' as const,title:m.title};
+   const available=m.participants.filter(p=>p.role===ParticipantRole.GUEST&&activeInvite(p));
+   if(!available.length)throw noInvite();
+   return {kind:'choose' as const,title:m.title,company:m.company?.name||'',people:available.map(p=>({id:p.id,name:p.name}))};
+ }
+ async botRequest(user:Account,code:string,participantId:string){
+   const shareId=botInviteId(code);parse(uuid,participantId);
+   return this.db.$transaction(async tx=>{
+    const initial=await this.sharedMeeting(tx,shareId);await this.lock(tx,initial.id);
+    const m=await this.sharedMeeting(tx,shareId);
+    if(!await hasVerifiedIdentity(tx,user.id))throw requiresIdentity();
+    if(m.participants.some(p=>p.userId===user.id)||(m.companyId&&await tx.companyMember.findUnique({where:{companyId_userId:{companyId:m.companyId,userId:user.id}}})))throw new ConflictException('Ваш аккаунт уже связан с компанией или встречей.');
+    const p=m.participants.find(p=>p.id===participantId&&p.role===ParticipantRole.GUEST&&activeInvite(p));if(!p)throw noInvite();
+    const existing=await tx.meetingAccessRequest.findUnique({where:{participantId_userId:{participantId:p.id,userId:user.id}}});
+    if(existing)return {decision:existing.decision};
+    const pending=await tx.meetingAccessRequest.findFirst({where:{userId:user.id,participant:{meetingId:m.id},decision:'pending'}});
+    if(pending)throw new ConflictException('Вы уже отправили запрос на другую позицию.');
+    if(await tx.meetingAccessRequest.count({where:{participantId:p.id}})>=20)throw new ConflictException('Попросите организатора обновить приглашение.');
+    await tx.meetingAccessRequest.create({data:{participantId:p.id,userId:user.id}});
+    await publishNotices(tx,[m.ownerId],'meeting.access-request',{meeting:m.title,person:p.name,href:'#results/'+m.id});
+    return {decision:'pending'};
+   });
+ }
+ async botBallot(user:Account,id:string){
+   parse(uuid,id);
+   const m=await this.db.meeting.findFirst({where:{id,deletedAt:null,OR:[{ownerId:user.id},{company:{members:{some:{userId:user.id}}}},{companyId:null,participants:{some:{userId:user.id}}}]},include:listInclude});
+   const p=m?.participants.find(person=>person.userId===user.id);if(!m||!p)throw noMeeting();
+   return {...await this.guestView(m,p),hostAccount:m.ownerId===user.id};
+ }
+ async botMeetings(user:Account){
+   const records=await this.db.meeting.findMany({where:{deletedAt:null,participants:{some:{userId:user.id}},OR:[{ownerId:user.id},{company:{members:{some:{userId:user.id}}}},{companyId:null}]},select:{id:true,title:true,confirmedAt:true,createdAt:true},orderBy:{createdAt:'desc'},take:10});
+   return records.map(m=>({id:m.id,title:m.title,confirmed:!!m.confirmedAt}));
+ }
+ async botVote(user:Account,id:string,choices:string[],remember:boolean){
+   const m=await this.botBallot(user,id);
+   const raw={choices,remember};
+   if(m.hostAccount)await this.ownerVote(user,id,raw);else await this.memberVote(user,id,raw);
+   return this.botBallot(user,id);
  }
  async decideAccess(user:Account,meetingId:string,requestId:string,raw:unknown){
    const {approve}=parse(z.object({approve:z.boolean()}),raw);
@@ -297,6 +362,7 @@ export class MeetingsService {
      const p=m.participants.find(p=>p.id===q?.participantId&&p.role===ParticipantRole.GUEST&&!p.userId);
      if(!q||!p)throw noMeeting();
      if(!approve){await tx.meetingAccessRequest.update({where:{id:q.id},data:{decision:'declined'}});await publishNotices(tx,[q.userId],'meeting.access-declined',{meeting:m.title,href:'#meetings'});return {ok:true}}
+     if(m.identityRequired&&!await hasVerifiedIdentity(tx,q.userId))throw requiresIdentity();
      if(m.participants.some(p=>p.userId===q.userId))throw new ConflictException('Этот аккаунт уже участвует во встрече.');
      if(m.companyId&&p.companyMemberId){
        const member=await tx.companyMember.findFirst({where:{id:p.companyMemberId,companyId:m.companyId,role:MemberRole.MEMBER,userId:null}});
@@ -320,6 +386,7 @@ export class MeetingsService {
    return this.db.$transaction(async tx=>{
      const before=await this.sharedMeeting(tx,shareId);await this.lock(tx,before.id);
      const m=await this.sharedMeeting(tx,shareId),hash=hashClaim(m.id,key);
+     if(m.identityRequired)throw requiresIdentity();
      if(!m.participants.some(activeInvite))throw noInvite();
      const existing=m.participants.find(p=>p.claimHash===hash);
      if(existing){if(existing.id!==input.participantId)throw new ConflictException('Этот браузер уже привязан к другому имени.');return this.shareView(m,key);}
@@ -367,13 +434,13 @@ export class MeetingsService {
      if(!activeInvite(m.participants.find(p=>p.id===inv.participantId)!)&&inv.participant.userId!==user.id&&m.ownerId!==user.id)throw noInvite();
      return this.signedShareView(m,user,id);
    }
-   const {meeting,participant}=await this.guestMeeting(this.db,id);return this.guestView(meeting,participant);
+   const {meeting,participant}=await this.guestMeeting(this.db,id);if(meeting.identityRequired)return {kind:'protected',title:meeting.title,botInvite:null};return this.guestView(meeting,participant);
  }
  async guestVote(token:string|undefined,raw:unknown){
    const id=inviteId(token);
    return this.db.$transaction(async tx=>{
     const inv=await this.guestInvite(tx,id);await this.lock(tx,inv.participant.meetingId);
-    const {meeting,participant}=await this.guestMeeting(tx,id);await this.replaceVote(tx,meeting,participant.id,raw);
+    const {meeting,participant}=await this.guestMeeting(tx,id);if(meeting.identityRequired)throw requiresIdentity();await this.replaceVote(tx,meeting,participant.id,raw);
     const next=await this.guestMeeting(tx,id);return this.guestView(next.meeting,next.participant,tx);
    });
  }
@@ -398,5 +465,5 @@ export class MeetingsController{
  @Post('guest/account-request') async requestPersonalAccess(@Req() req:Request){return this.service.requestAccess(guestToken(req),await this.auth.require(req),true)}
  @Put('guest/vote') async guestVote(@Req() req:Request,@Body() raw:unknown){if(await this.auth.current(req))throw new ForbiddenException('Вы вошли в аккаунт. Голосуйте через свою встречу.');return this.service.guestVote(guestToken(req),raw)}
 }
-@Module({imports:[AuthModule],providers:[MeetingsService],controllers:[MeetingsController]})
+@Module({imports:[AuthModule],providers:[MeetingsService],controllers:[MeetingsController],exports:[MeetingsService]})
 export class MeetingsModule{}
