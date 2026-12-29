@@ -7,6 +7,7 @@ import {AuthModule,AuthService,Account} from './auth.module';
 import {PrismaService} from './prisma.service';
 import {parse,uuid} from './validation';
 import {publishNotices} from './notices';
+import {companyIdentityTag} from './identity-tag';
 type Tx=Prisma.TransactionClient;
 const missing=()=>new NotFoundException('Компания не найдена или у вас нет доступа.');
 const invalid=()=>new NotFoundException('Приглашение в компанию недействительно или уже использовано.');
@@ -26,7 +27,7 @@ function tokenId(token:string){
 }
 const msgInclude={author:{select:{id:true,name:true,userId:true}}} satisfies Prisma.CompanyMessageInclude;
 type Message=Prisma.CompanyMessageGetPayload<{include:typeof msgInclude}>;
-function messageView(m:Message,userId:string){return {id:m.id,authorKey:m.authorId,author:m.authorName,own:m.authorUserId===userId,currentAuthor:m.author.userId===m.authorUserId,kind:m.kind.toLowerCase(),text:m.text,meetingId:m.meetingId,title:m.title,at:m.createdAt.toISOString()}}
+function messageView(m:Message,userId:string){return {id:m.id,authorKey:m.authorId,author:m.authorName,authorIdentity:companyIdentityTag(m.companyId,m.authorUserId),own:m.authorUserId===userId,currentAuthor:m.author.userId===m.authorUserId,kind:m.kind.toLowerCase(),text:m.text,meetingId:m.meetingId,title:m.title,at:m.createdAt.toISOString()}}
 @Injectable()
 class CompaniesService{
  constructor(private db:PrismaService){}
@@ -36,26 +37,36 @@ class CompaniesService{
  }
  private async lockCompany(tx:Tx,id:string){await tx.$queryRaw`SELECT id FROM "Company" WHERE id = ${id}::uuid FOR UPDATE`;}
  private async owner(tx:Tx,user:Account,id:string){const m=await this.member(tx,user,id);if(m.role!==MemberRole.OWNER||m.company.ownerId!==user.id)throw missing();return m}
- async history(user:Account,id:string,before?:string){
-  await this.member(this.db,user,id);
-  const cursor=before?await this.db.companyMessage.findFirst({where:{id:parse(uuid,before),companyId:id}}):null;
-  if(before&&!cursor)throw new BadRequestException('Сообщение не найдено.');
-  const rows=await this.db.companyMessage.findMany({where:{companyId:id,...(cursor?{OR:[{createdAt:{lt:cursor.createdAt}},{createdAt:cursor.createdAt,id:{lt:cursor.id}}]}:{})},include:msgInclude,orderBy:[{createdAt:'desc'},{id:'desc'}],take:61});
-  return {messages:rows.slice(0,60).reverse().map(m=>messageView(m,user.id)),hasMore:rows.length>60};
+ async history(user:Account,id:string,before?:string,after?:string){
+  if(before&&after)throw new BadRequestException('Укажите только одно направление истории.');
+  return this.db.$transaction(async tx=>{
+   // Keep the membership check and message read in the same authorization snapshot.
+   // Shared row lock prevents a disconnect from racing the history read.
+   await tx.$queryRaw`SELECT id FROM "Company" WHERE id=${id}::uuid FOR SHARE`;
+   await this.member(tx,user,id);
+   const ref=before||after,cursor=ref?await tx.companyMessage.findFirst({where:{id:parse(uuid,ref),companyId:id}}):null;
+   if(ref&&!cursor)throw new BadRequestException('Сообщение не найдено.');
+   const op=after?'gt':'lt',order=after?'asc':'desc';
+   const rows=await tx.companyMessage.findMany({where:{companyId:id,...(cursor?{OR:[{createdAt:{[op]:cursor.createdAt}},{createdAt:cursor.createdAt,id:{[op]:cursor.id}}]}:{})},include:msgInclude,orderBy:[{createdAt:order},{id:order}],take:61});
+   const page=rows.slice(0,60);if(!after)page.reverse();
+   return {messages:page.map(m=>messageView(m,user.id)),hasMore:rows.length>60};
+  });
  }
  async send(user:Account,id:string,raw:unknown){
   const input=parse(messageSchema,raw);
   return this.db.$transaction(async tx=>{
    await this.lockCompany(tx,id);const member=await this.member(tx,user,id);
    const existing=await tx.companyMessage.findUnique({where:{authorId_clientId:{authorId:member.id,clientId:input.clientId}},include:msgInclude});
-   if(existing)return messageView(existing,user.id);
+   if(existing){if(existing.authorUserId!==user.id||existing.kind.toLowerCase()!==input.kind||(input.kind==='poll'?existing.meetingId!==input.meetingId:existing.text!==input.text))throw new ConflictException('Идентификатор сообщения уже использован.');return messageView(existing,user.id);}
    // All members may share a poll; an announcement is an organizer action.
-   if(input.kind==='announcement'&&member.role!==MemberRole.OWNER)throw new BadRequestException('Анонсы публикует организатор.');
+   if(input.kind==='announcement'&&(member.role!==MemberRole.OWNER||member.company.ownerId!==user.id))throw new BadRequestException('Анонсы публикует организатор.');
    const recent=await tx.companyMessage.count({where:{authorId:member.id,createdAt:{gte:new Date(Date.now()-10_000)}}});
    if(recent>=10)throw new BadRequestException('Слишком много сообщений. Попробуйте через несколько секунд.');
    const meeting=input.kind==='poll'?await tx.meeting.findFirst({where:{id:input.meetingId,companyId:id,deletedAt:null},select:{id:true,title:true}}):null;
    if(input.kind==='poll'&&!meeting)throw new NotFoundException('Встреча не найдена в этой компании.');
-   const m=await tx.companyMessage.create({data:{companyId:id,authorId:member.id,authorUserId:user.id,authorName:member.name,clientId:input.clientId,kind:input.kind.toUpperCase() as MessageKind,text:input.kind==='poll'?'':input.text,meetingId:meeting?.id,title:meeting?.title||''},include:msgInclude});
+   const last=await tx.companyMessage.findFirst({where:{companyId:id},orderBy:{createdAt:'desc'},select:{createdAt:true}});
+   const createdAt=new Date(Math.max(Date.now(),(last?.createdAt.getTime()||0)+1));
+   const m=await tx.companyMessage.create({data:{createdAt,companyId:id,authorId:member.id,authorUserId:user.id,authorName:member.name,clientId:input.clientId,kind:input.kind.toUpperCase() as MessageKind,text:input.kind==='poll'?'':input.text,meetingId:meeting?.id,title:meeting?.title||''},include:msgInclude});
    const people=await tx.companyMember.findMany({where:{companyId:id,userId:{not:null}},select:{userId:true}});
    await publishNotices(tx,people.map(p=>p.userId),input.kind==='announcement'?'chat.announcement':input.kind==='poll'?'chat.poll':'chat.message',{company:member.company.name,person:member.name,body:input.kind==='poll'?meeting!.title:input.text.slice(0,120),href:'#group/'+id},user.id);
    return messageView(m,user.id);
@@ -97,11 +108,11 @@ class CompaniesService{
  }
  async disconnect(user:Account,id:string,memberId:string){
   return this.db.$transaction(async tx=>{
-   await this.lockCompany(tx,id);await this.owner(tx,user,id);
+   await this.lockCompany(tx,id);const owner=await this.owner(tx,user,id);
    const m=await tx.companyMember.findFirst({where:{id:memberId,companyId:id,role:MemberRole.MEMBER}});if(!m)throw missing();if(!m.userId)throw new ConflictException('Участник ещё не подключён к чату.');
    await tx.$queryRaw`SELECT id FROM "Meeting" WHERE "companyId"=${id}::uuid ORDER BY id FOR UPDATE`;
    await tx.companyMember.update({where:{id:m.id},data:{userId:null,joinId:null,joinExpiresAt:null}});
-   await tx.meetingAccessRequest.updateMany({where:{participant:{companyMemberId:m.id},decision:"pending"},data:{decision:"declined"}});
+   await tx.meetingAccessRequest.updateMany({where:{participant:{companyMemberId:m.id},decision:{in:["pending","approved"]}},data:{decision:"declined"}});
    await tx.meetingParticipant.updateMany({where:{companyMemberId:m.id,meeting:{deletedAt:null,confirmedSlotId:null}},data:{userId:null,claimHash:null}});
    // The next account must not inherit the previous person's opt-in preferences.
    await tx.vote.updateMany({where:{participant:{companyMemberId:m.id},remember:true},data:{remember:false}});
@@ -110,27 +121,37 @@ class CompaniesService{
     const expiresAt=new Date(Math.max(Date.now()+7*86400000,...p.meeting.slots.map(s=>s.endAt.getTime()+7*86400000)));
     await tx.guestInvite.upsert({where:{participantId:p.id},create:{participantId:p.id,expiresAt},update:{id:randomUUID(),expiresAt,revokedAt:null}});
    }
+   await publishNotices(tx,[m.userId],'company.disconnected',{company:owner.company.name,href:'#groups'});
    return {ok:true};
   },{timeout:15000})
  }
  async profile(user:Account,raw:unknown){const input=parse(profileSchema,raw);return this.db.user.update({where:{id:user.id},data:{bio:input.bio,platforms:[...new Set(input.platforms)]},select:{id:true,name:true,email:true,bio:true,platforms:true}})}
- async notifications(user:Account){
-  const [rows,unread]=await this.db.$transaction([this.db.notification.findMany({where:{recipientId:user.id},orderBy:[{createdAt:'desc'},{id:'desc'}],take:60}),this.db.notification.count({where:{recipientId:user.id,readAt:null}})]);
-  return {unread,items:rows.map(n=>({id:n.id,kind:n.kind,payload:n.payload,at:n.createdAt.toISOString(),read:!!n.readAt}))};
+ async notifications(user:Account,before?:string){
+  return this.db.$transaction(async tx=>{
+   const cursor=before?await tx.notification.findFirst({where:{id:parse(uuid,before),recipientId:user.id}}):null;
+   if(before&&!cursor)throw new BadRequestException('Уведомление не найдено.');
+   const rows=await tx.notification.findMany({where:{recipientId:user.id,...(cursor?{OR:[{createdAt:{lt:cursor.createdAt}},{createdAt:cursor.createdAt,id:{lt:cursor.id}}]}:{})},orderBy:[{createdAt:'desc'},{id:'desc'}],take:61});
+   const unread=await tx.notification.count({where:{recipientId:user.id,readAt:null}});
+   // Unread announcements are surfaced even when ordinary chat traffic pushed
+   // them outside the newest 60 cards. History itself retains chronological order.
+   const important=before?[]:await tx.notification.findMany({where:{recipientId:user.id,readAt:null,kind:'chat.announcement'},orderBy:[{createdAt:'desc'},{id:'desc'}],take:20});
+   const view=(n:typeof rows[number])=>({id:n.id,kind:n.kind,payload:n.payload,at:n.createdAt.toISOString(),read:!!n.readAt});
+   return {unread,hasMore:rows.length>60,items:rows.slice(0,60).map(view),important:important.map(view)};
+  },{isolationLevel:Prisma.TransactionIsolationLevel.RepeatableRead});
  }
  async read(user:Account,raw:unknown){const input=parse(readSchema,raw);await this.db.notification.updateMany({where:{recipientId:user.id,readAt:null,...(input.all?{}:{id:{in:input.ids}})},data:{readAt:new Date()}});return this.notifications(user)}
 }
 @Controller()
 class CompaniesController{
  constructor(private service:CompaniesService,private auth:AuthService){}
- @Get('companies/:id/chat') async history(@Req() req:Request,@Param('id') id:string,@Query('before') before?:string){return this.service.history(await this.auth.require(req),parse(uuid,id),before)}
+ @Get('companies/:id/chat') async history(@Req() req:Request,@Param('id') id:string,@Query('before') before?:string,@Query('after') after?:string){return this.service.history(await this.auth.require(req),parse(uuid,id),before,after)}
  @Post('companies/:id/chat') async send(@Req() req:Request,@Param('id') id:string,@Body() raw:unknown){return this.service.send(await this.auth.require(req),parse(uuid,id),raw)}
  @Post('companies/:id/members/:memberId/invite') async invite(@Req() req:Request,@Param('id') id:string,@Param('memberId') mid:string){return this.service.issue(await this.auth.require(req),parse(uuid,id),parse(uuid,mid))}
  @Post('companies/:id/members/:memberId/disconnect') async disconnect(@Req() req:Request,@Param('id') id:string,@Param('memberId') mid:string){return this.service.disconnect(await this.auth.require(req),parse(uuid,id),parse(uuid,mid))}
  @Post('companies/join/preview') async preview(@Body() raw:unknown){return this.service.preview(raw)}
  @Post('companies/join') async join(@Req() req:Request,@Body() raw:unknown){return this.service.join(await this.auth.require(req),raw)}
  @Put('profile') async profile(@Req() req:Request,@Body() raw:unknown){return {user:await this.service.profile(await this.auth.require(req),raw)}}
- @Get('notifications') async notices(@Req() req:Request){return this.service.notifications(await this.auth.require(req))}
+ @Get('notifications') async notices(@Req() req:Request,@Query('before') before?:string){return this.service.notifications(await this.auth.require(req),before)}
  @Post('notifications/read') async read(@Req() req:Request,@Body() raw:unknown){return this.service.read(await this.auth.require(req),raw)}
 }
 @Module({imports:[AuthModule],providers:[CompaniesService],controllers:[CompaniesController]})

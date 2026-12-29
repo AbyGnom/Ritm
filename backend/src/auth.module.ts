@@ -43,10 +43,14 @@ export class AuthService {
     if(++entry.count>20)throw new HttpException('Слишком много попыток. Попробуйте через минуту.',HttpStatus.TOO_MANY_REQUESTS);
   }
   async current(req: Request): Promise<Account|null> {
-    const token=sessionCookie(req);if(!token)return null;
-    const session=await this.db.session.findUnique({where:{tokenHash:hash(token)},include:{user:true}});
-    if(!session||session.expiresAt<=new Date())return null;
-    return safeUser(session.user);
+    const token=sessionCookie(req);
+    const session=token?await this.db.session.findUnique({where:{tokenHash:hash(token)},include:{user:true}}):null;
+    const user=session&&session.expiresAt>new Date()?safeUser(session.user):null;
+    // A tab may still show account A after another tab signs into B. Never
+    // authorize a stale action using B's cookie merely because it's valid.
+    const expected=req.headers['x-ritm-account'];
+    if(expected!==undefined&&expected!==(user?.id||'guest'))throw new ConflictException({message:'Аккаунт изменился в другой вкладке. Обновите страницу.',code:'SESSION_CHANGED'});
+    return user;
   }
   async require(req: Request): Promise<Account> {
     const user=await this.current(req);if(!user)throw new UnauthorizedException('Войдите в аккаунт.');return user;
@@ -59,7 +63,7 @@ export class AuthService {
   }
   async register(req: Request, res: Response, raw: unknown) {
     this.limit(req);const input=parse(signup,raw);
-    try {const u=await this.db.user.create({data:{email:input.email,name:input.name,passwordHash:await passwordHash(input.password)}});return this.issue(safeUser(u),res)}
+    try {const u=await this.db.user.create({data:{email:input.email,name:input.name,passwordHash:await passwordHash(input.password)}});const old=sessionCookie(req);if(old)await this.db.session.deleteMany({where:{tokenHash:hash(old)}});return this.issue(safeUser(u),res)}
     catch(e){if(e instanceof Prisma.PrismaClientKnownRequestError&&e.code==='P2002')throw new ConflictException('Этот email уже используется. Войдите в аккаунт.');throw e}
   }
   async login(req: Request,res: Response,raw: unknown) {
@@ -72,7 +76,7 @@ export class AuthService {
     return this.issue(safeUser(user),res);
   }
   async logout(req: Request,res: Response) {
-    const token=sessionCookie(req);if(token)await this.db.session.deleteMany({where:{tokenHash:hash(token)}});
+    await this.current(req);const token=sessionCookie(req);if(token)await this.db.session.deleteMany({where:{tokenHash:hash(token)}});
     res.clearCookie(cookieName,{httpOnly:true,sameSite:'strict',secure:process.env.NODE_ENV==='production',path:'/'});return {ok:true};
   }
 }

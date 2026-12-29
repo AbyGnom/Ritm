@@ -8,6 +8,7 @@ import { AuthModule, AuthService, Account } from './auth.module';
 import { PrismaService } from './prisma.service';
 import { name, nameKey, parse, uuid } from './validation';
 import {publishNotices} from './notices';
+import {companyIdentityTag} from './identity-tag';
 
 const listInclude = { company:true, slots:{orderBy:{startAt:'asc' as const}}, participants:{include:{vote:{include:{choices:true}},invite:true,accessRequests:{where:{decision:"pending"},include:{user:{select:{name:true,email:true}}},orderBy:{createdAt:"asc" as const}}},orderBy:{role:'desc' as const}} } satisfies Prisma.MeetingInclude;
 type Meeting = Prisma.MeetingGetPayload<{include:typeof listInclude}>;
@@ -93,19 +94,20 @@ export class MeetingsService {
    // Serializes voting, confirmation, and deletion of the same meeting.
    await tx.$queryRaw(ownerId?Prisma.sql`SELECT id FROM "Meeting" WHERE id = ${id}::uuid AND "ownerId" = ${ownerId}::uuid FOR UPDATE`:Prisma.sql`SELECT id FROM "Meeting" WHERE id = ${id}::uuid FOR UPDATE`);
  }
- private async memberView(m:Meeting,user:Account){
+ private async memberView(m:Meeting,user:Account,tx:Tx=this.db){
    const p=m.participants.find(p=>p.userId===user.id),host=m.participants.find(p=>p.role===ParticipantRole.HOST)!;
-   const own=p?await this.guestView(m,p):null;
+   const own=p?await this.guestView(m,p,tx):null;
    return {id:m.id,memberOnly:true,title:m.title,host:host.name,group:m.company?.name||'',groupId:m.companyId,note:m.note,zone:m.zone,
      participantName:p?.name||null,slots:m.slots.map(slotView),createdAt:m.createdAt.toISOString(),aggregate:rank(m),myParticipantId:p?.id||null,answered:!!p?.vote,
      choices:own?.choices||[],remember:own?.remember||false,suggested:own?.suggested||false,
      confirmed:m.confirmedSlotId&&m.confirmedAt?{slotId:m.confirmedSlotId,at:m.confirmedAt.toISOString()}:null};
  }
  async workspace(user:Account){
-   const companies=await this.db.company.findMany({where:{OR:[{ownerId:user.id},{members:{some:{userId:user.id}}}]},include:{members:{include:{user:{select:{bio:true,platforms:true}}},orderBy:[{createdAt:'asc'},{id:'asc'}]}},orderBy:{createdAt:'desc'}});
-   const records=await this.db.meeting.findMany({where:{deletedAt:null,OR:[{ownerId:user.id},{companyId:{in:companies.map(g=>g.id)}},{companyId:null,participants:{some:{userId:user.id}}}]},include:listInclude,orderBy:{createdAt:'desc'}});
+  return this.db.$transaction(async tx=>{
+   const companies=await tx.company.findMany({where:{OR:[{ownerId:user.id},{members:{some:{userId:user.id}}}]},include:{members:{include:{user:{select:{bio:true,platforms:true}}},orderBy:[{createdAt:'asc'},{id:'asc'}]}},orderBy:{createdAt:'desc'}});
+   const records=await tx.meeting.findMany({where:{deletedAt:null,OR:[{ownerId:user.id},{companyId:{in:companies.map(g=>g.id)}},{companyId:null,participants:{some:{userId:user.id}}}]},include:listInclude,orderBy:{createdAt:'desc'}});
    const own=records.filter(m=>m.ownerId===user.id).map(m=>this.ownerView(m));
-   const meetings=await Promise.all(records.map(m=>m.ownerId===user.id?this.ownerView(m):this.memberView(m,user)));
+   const meetings=await Promise.all(records.map(m=>m.ownerId===user.id?this.ownerView(m):this.memberView(m,user,tx)));
    const groups=companies.map(g=>{
     const groupMeetings=meetings.filter(m=>m.groupId===g.id),latest=groupMeetings.find(m=>m.confirmed)||groupMeetings[0],isOwner=g.ownerId===user.id;
     const preferences:Record<string,string[]>={};
@@ -115,10 +117,11 @@ export class MeetingsService {
       else delete preferences[key];
     }
     return {id:g.id,name:g.name,host:g.members.find(p=>p.role===MemberRole.OWNER)?.name||user.name,guests:g.members.filter(p=>p.role!==MemberRole.OWNER).map(p=>p.name),
-      role:isOwner?'owner':'member',memberId:g.members.find(p=>p.userId===user.id)?.id,members:g.members.map(p=>({id:p.id,name:p.name,role:p.role.toLowerCase(),joined:!!p.userId,invitePending:isOwner&&!!p.joinId&&!!p.joinExpiresAt&&p.joinExpiresAt>new Date(),platforms:p.user?.platforms||[],bio:p.user?.bio||''})),
+      role:isOwner?'owner':'member',memberId:g.members.find(p=>p.userId===user.id)?.id,members:g.members.map(p=>({id:p.id,name:p.name,role:p.role.toLowerCase(),joined:!!p.userId,identity:companyIdentityTag(g.id,p.userId),invitePending:isOwner&&!!p.joinId&&!!p.joinExpiresAt&&p.joinExpiresAt>new Date(),platforms:p.user?.platforms||[],bio:p.user?.bio||''})),
       meetingIds:[...groupMeetings].reverse().map(m=>m.id),template:latest?.slots.map(s=>({date:s.date,start:s.start,end:s.end,preferred:s.id===latest.confirmed?.slotId}))||[],lastTitle:latest?.title,preferences};
    });
    return {accountId:user.id,meetings,groups,guestVotes:{},readOnly:false};
+  },{isolationLevel:Prisma.TransactionIsolationLevel.RepeatableRead,timeout:15000});
  }
  async create(user:Account,raw:unknown){
   const input=parse(createSchema,raw),slots=validateSlots(input);
@@ -176,7 +179,7 @@ export class MeetingsService {
    const m=await tx.meeting.findFirst({where:{id,deletedAt:null,OR:[{company:{members:{some:{userId:user.id}}}},{companyId:null,participants:{some:{userId:user.id}}}]},include:listInclude});
    const p=m?.participants.find(p=>p.userId===user.id&&p.role===ParticipantRole.GUEST);
    if(!m||!p)throw noMeeting();await this.replaceVote(tx,m,p.id,raw);
-   return this.memberView((await tx.meeting.findUnique({where:{id},include:listInclude}))!,user);
+   return this.memberView((await tx.meeting.findUnique({where:{id},include:listInclude}))!,user,tx);
   })
  }
  async confirm(user:Account,id:string,raw:unknown){
@@ -195,7 +198,7 @@ export class MeetingsService {
    });
  }
  async remove(user:Account,id:string){
-   await this.db.$transaction(async tx=>{await this.lock(tx,id,user.id);await this.ownerMeeting(tx,user.id,id);await tx.meeting.update({where:{id},data:{deletedAt:new Date()}})});return {ok:true};
+   await this.db.$transaction(async tx=>{await this.lock(tx,id,user.id);const m=await this.ownerMeeting(tx,user.id,id);await tx.meeting.update({where:{id},data:{deletedAt:new Date()}});await publishNotices(tx,m.participants.map(p=>p.userId),'meeting.cancelled',{meeting:m.title,href:'#meetings'},user.id)});return {ok:true};
  }
  async rotateInvite(user:Account,meetingId:string,participantId:string){
    return this.db.$transaction(async tx=>{
@@ -205,6 +208,8 @@ export class MeetingsService {
     if(!p||p.userId)throw noMeeting();
     const expiresAt=new Date(Math.max(Date.now()+7*86400000,...m.slots.map(s=>s.endAt.getTime()+7*86400000)));
     await tx.guestInvite.upsert({where:{participantId},create:{participantId,expiresAt},update:{id:randomUUID(),expiresAt,revokedAt:null}});
+    // Explicitly reissuing a personal invitation reopens declined requests.
+    await tx.meetingAccessRequest.deleteMany({where:{participantId,decision:"declined"}});
     return this.ownerView(await this.ownerMeeting(tx,user.id,meetingId));
    });
  }
@@ -291,7 +296,7 @@ export class MeetingsService {
      const q=await tx.meetingAccessRequest.findFirst({where:{id:requestId,participant:{meetingId},decision:'pending'}});
      const p=m.participants.find(p=>p.id===q?.participantId&&p.role===ParticipantRole.GUEST&&!p.userId);
      if(!q||!p)throw noMeeting();
-     if(!approve){await tx.meetingAccessRequest.update({where:{id:q.id},data:{decision:'declined'}});return {ok:true}}
+     if(!approve){await tx.meetingAccessRequest.update({where:{id:q.id},data:{decision:'declined'}});await publishNotices(tx,[q.userId],'meeting.access-declined',{meeting:m.title,href:'#meetings'});return {ok:true}}
      if(m.participants.some(p=>p.userId===q.userId))throw new ConflictException('Этот аккаунт уже участвует во встрече.');
      if(m.companyId&&p.companyMemberId){
        const member=await tx.companyMember.findFirst({where:{id:p.companyMemberId,companyId:m.companyId,role:MemberRole.MEMBER,userId:null}});
@@ -337,10 +342,10 @@ export class MeetingsService {
    if(!meeting)throw noInvite();
    return {meeting,participant:meeting.participants.find(p=>p.id===inv.participantId)!};
  }
- private async guestView(m:Meeting,p:Meeting['participants'][number]){
+ private async guestView(m:Meeting,p:Meeting['participants'][number],tx:Tx=this.db){
   let suggested:string[]|null=null;
   if(!p.vote&&p.companyMemberId&&m.companyId){
-   const prior=await this.db.vote.findFirst({where:{participant:{companyMemberId:p.companyMemberId,role:ParticipantRole.GUEST,meeting:{companyId:m.companyId,zone:m.zone,deletedAt:null,createdAt:{lt:m.createdAt}}}},include:{choices:{include:{slot:true}}},orderBy:{updatedAt:'desc'}});
+   const prior=await tx.vote.findFirst({where:{participant:{companyMemberId:p.companyMemberId,role:ParticipantRole.GUEST,meeting:{companyId:m.companyId,zone:m.zone,deletedAt:null,createdAt:{lt:m.createdAt}}}},include:{choices:{include:{slot:true}}},orderBy:{updatedAt:'desc'}});
    if(prior?.remember){
     const pattern=(s:{localDate:string;localStart:string;localEnd:string})=>DateTime.fromISO(s.localDate).weekday+'|'+s.localStart+'|'+s.localEnd;
     const patterns=new Set(prior.choices.map(c=>pattern(c.slot)));suggested=m.slots.filter(s=>patterns.has(pattern(s))).map(s=>s.id);
@@ -369,7 +374,7 @@ export class MeetingsService {
    return this.db.$transaction(async tx=>{
     const inv=await this.guestInvite(tx,id);await this.lock(tx,inv.participant.meetingId);
     const {meeting,participant}=await this.guestMeeting(tx,id);await this.replaceVote(tx,meeting,participant.id,raw);
-    const next=await this.guestMeeting(tx,id);return this.guestView(next.meeting,next.participant);
+    const next=await this.guestMeeting(tx,id);return this.guestView(next.meeting,next.participant,tx);
    });
  }
 }

@@ -2,7 +2,7 @@
    simulated incoming messages. The storage adapter can later become an API. */
 (function(){
  'use strict';
- const model=window.RitmChatModel,drafts=new Map(),identities=new Map(),serverCache=new Map();
+ const model=window.RitmChatModel,drafts=new Map(),identities=new Map(),serverCache=new Map(),retryKeys=new Map();
  const live=()=>!!window.RitmBackend?.active;
  const platformLabels={steam:'Steam',discord:'Discord',telegram:'Telegram'};
  let mounted=null,resume=null,activeWrites=0;const announcementDrafts=new Map();
@@ -48,11 +48,18 @@
   if(author){for(const person of members){const opt=make('option','',person.name);opt.value=person.key;author.append(opt)}author.value=selected}
   if(server&&group.role!=='owner'){announce.hidden=true;announcing=false;}
   text.value=drafts.get(group.id)||'';toggle.disabled=!meetingsById.size;
-  let messages=[],renderedAuthor=null,fetching=false,loadSeq=0,sending=false,olderBusy=false,hasMore=false,olderRows=[],lastDraftId=null;
+  let messages=[],renderedAuthor=null,fetching=false,loadSeq=0,sending=false,olderBusy=false,hasMore=false,initialized=false;
   const connection=panel.querySelector('.chat-connection');
   const setConnection=(ok)=>{if(connection&&connection.dataset.online!==String(ok)){connection.dataset.online=String(ok);connection.replaceChildren(make('i'),document.createTextNode(ok?' На связи':' Нет связи'))}};
-  const draftId=payload=>{const key=JSON.stringify(payload);if(lastDraftId?.key!==key)lastDraftId={key,id:crypto.randomUUID()};return lastDraftId.id};
-  const serverSend=async payload=>window.RitmBackend.sendChat(group.id,{...payload,clientId:draftId(payload)});
+  // Keep retry IDs across navigation/re-renders. A lost HTTP response
+  // must not duplicate a message that the server already committed.
+  const serverSend=async payload=>{
+   const key=group.id+':'+JSON.stringify(payload);
+   if(!retryKeys.has(key))retryKeys.set(key,crypto.randomUUID());
+   const id=retryKeys.get(key);
+   const result=await window.RitmBackend.sendChat(group.id,{...payload,clientId:id});
+   retryKeys.delete(key);return result;
+  };
   function mergeRows(rows){const byId=new Map(rows.map(m=>[m.id,m]));return [...byId.values()].sort((a,b)=>a.at.localeCompare(b.at)||a.id.localeCompare(b.id))}
 
   const bottom=()=>{history.scrollTop=history.scrollHeight;latest.hidden=true};
@@ -107,7 +114,7 @@
    pickerOpen=true;picker.hidden=false;picker.inert=false;toggle.setAttribute('aria-expanded','true');animatePicker(true);pickerList.querySelector('button')?.focus({preventScroll:true});
   }
   async function shareMeeting(id,{scrollPage=false}={}){
-   if(sending)return;sending=true;activeWrites++;controls();try{if(server){await serverSend({kind:'poll',meetingId:id});lastDraftId=null}else model.sharePoll(localStorage,group,selected,meetingsById.get(id));if(signal.aborted)return;err.textContent='';closePicker(false);await refresh({forceBottom:true});if(scrollPage&&panel.getBoundingClientRect().top<65)panel.scrollIntoView({block:'start',behavior:document.documentElement.dataset.uiMotion==='full'?'smooth':'instant'})}
+   if(sending)return;sending=true;activeWrites++;controls();try{if(server){await serverSend({kind:'poll',meetingId:id})}else model.sharePoll(localStorage,group,selected,meetingsById.get(id));if(signal.aborted)return;err.textContent='';closePicker(false);await refresh({forceBottom:true});if(scrollPage&&panel.getBoundingClientRect().top<65)panel.scrollIntoView({block:'start',behavior:document.documentElement.dataset.uiMotion==='full'?'smooth':'instant'})}
    catch(e){err.textContent=e.message||'Не удалось отправить встречу.'}finally{sending=false;activeWrites--;if(!signal.aborted)controls()}
   }
   function addMessage(m,previous,animate){
@@ -117,7 +124,7 @@
    const avatar=make('span','chat-avatar',m.author.slice(0,1).toUpperCase());avatar.setAttribute('aria-hidden','true');
    avatar.dataset.color=String(Math.max(0,members.findIndex(p=>p.key===m.authorKey))%4);
    const bubble=make('div','chat-bubble'),meta=make('div','chat-meta'),name=make('strong','chat-name',own?m.author+' · вы':m.author),time=make('time','chat-time',formatTime.format(date));time.dateTime=date.toISOString();
-   meta.append(name);if(server&&m.currentAuthor){const platforms=members.find(p=>p.key===m.authorKey)?.platforms||[];for(const platform of platforms){const label=make('span','chat-platform',platformLabels[platform]||platform);label.title='Указано пользователем, не подтверждено';meta.append(label)}}meta.append(time);bubble.append(meta);
+   meta.append(name);if(server&&m.authorIdentity&&members.find(p=>p.key===m.authorKey)?.identity===m.authorIdentity){const platforms=members.find(p=>p.key===m.authorKey)?.platforms||[];for(const platform of platforms){const label=make('span','chat-platform',platformLabels[platform]||platform);label.title='Указано пользователем, не подтверждено';meta.append(label)}}meta.append(time);bubble.append(meta);
    if(m.kind==='poll'){article.classList.add('is-poll');bubble.append(pollCard(m))}
    else if(m.kind==='announcement'){article.classList.add('is-announcement');const title=make('div','chat-announcement-title');title.innerHTML=announceIcon;title.append(make('strong','','Анонс'));bubble.append(title,make('p','chat-text',m.text))}
    else bubble.append(make('p','chat-text',m.text));article.append(avatar,bubble);history.append(article);
@@ -128,7 +135,7 @@
   function paint(next,{forceBottom=false,initial=false,prepend=false}={}){
    if(signal.aborted)return;
    const shouldScroll=!prepend&&(initial||forceBottom||nearBottom()),oldTop=history.scrollTop,previousCount=messages.length,oldHeight=history.scrollHeight;
-   const append=!prepend&&messages.length>0&&renderedAuthor===selected&&messages.every((m,i)=>next[i]?.id===m.id);
+   const append=!prepend&&messages.length>0&&renderedAuthor===selected&&messages.every((m,i)=>next[i]?.id===m.id&&JSON.stringify(next[i])===JSON.stringify(m));
    if(append&&messages.length===next.length&&JSON.stringify(messages)===JSON.stringify(next)){updateHud(next);if(forceBottom)bottom();return}
    if(!append){history.replaceChildren();if(!next.length){const empty=make('div','chat-empty'),mark=make('div','chat-empty-mark');mark.innerHTML=icon;empty.append(mark,make('h3','','Первое сообщение'),make('p','','Обсудите планы, договоритесь о деталях или просто позовите друзей поиграть.'));history.append(empty)}}
    history.querySelector('.chat-load-older')?.remove();
@@ -140,16 +147,29 @@
   }
   async function refresh(options={}){
    if(!server){try{paint(model.read(localStorage,group.id),options)}catch{err.textContent='Не удалось прочитать историю в этом браузере.'}return}
-   if(fetching&&!options.forceBottom)return;
+   if((fetching&&!options.forceBottom)||olderBusy)return;
    const seq=++loadSeq;fetching=true;
-   try{const data=await window.RitmBackend.chat(group.id);if(signal.aborted||seq!==loadSeq)return;setConnection(true);if(!olderRows.length)hasMore=data.hasMore;const next=mergeRows([...olderRows,...data.messages]);serverCache.set(group.id,{messages:next,hasMore,olderRows});paint(next,options)}
-   catch(e){if(!signal.aborted&&seq===loadSeq){setConnection(false);if(e.status===401||e.status===404){serverCache.delete(group.id);history.replaceChildren(make('p','chat-empty','Нет доступа к чату.'));err.textContent=e.message;form.inert=true}}}
+   try{
+    let next=messages;
+    if(!initialized||!next.length){
+     const data=await window.RitmBackend.chat(group.id);if(signal.aborted||seq!==loadSeq)return;hasMore=data.hasMore;next=mergeRows(data.messages);initialized=true;
+    }else{
+     // Fetch forwards from the last seen message, not a sliding newest-60
+     // window. Even after an inactive tab misses a burst, no rows disappear.
+     for(let i=0;i<5;i++){
+      const data=await window.RitmBackend.chat(group.id,null,next[next.length-1].id);if(signal.aborted||seq!==loadSeq)return;
+      next=mergeRows([...next,...data.messages]);if(!data.hasMore||!data.messages.length)break;
+     }
+    }
+    setConnection(true);form.inert=false;serverCache.set(group.id,{messages:next,hasMore});paint(next,options);
+   }
+   catch(e){if(!signal.aborted&&seq===loadSeq){setConnection(false);if(e.status===401||e.status===404){serverCache.delete(group.id);messages=[];initialized=false;history.replaceChildren(make('p','chat-empty','Нет доступа к чату.'));err.textContent=e.message;form.inert=true}}}
    finally{if(seq===loadSeq)fetching=false}
   }
   history.addEventListener('click',async e=>{
-   if(!server||!e.target.closest('.chat-load-older')||olderBusy||!messages.length)return;
+   if(!server||!e.target.closest('.chat-load-older')||olderBusy||fetching||!messages.length)return;
    olderBusy=true;e.target.disabled=true;
-   try{const data=await window.RitmBackend.chat(group.id,messages[0].id);if(signal.aborted)return;olderRows=mergeRows([...data.messages,...messages]);hasMore=data.hasMore;paint(olderRows,{prepend:true});serverCache.set(group.id,{messages:olderRows,hasMore,olderRows})}
+   try{const data=await window.RitmBackend.chat(group.id,messages[0].id);if(signal.aborted)return;const rows=mergeRows([...data.messages,...messages]);hasMore=data.hasMore;paint(rows,{prepend:true});serverCache.set(group.id,{messages:rows,hasMore})}
    catch(e){err.textContent=e.message}finally{olderBusy=false;const button=history.querySelector('.chat-load-older');if(button)button.disabled=false}
   },{signal});
   toggle.addEventListener('click',openPicker,{signal});
@@ -162,13 +182,13 @@
   author?.addEventListener('change',()=>{selected=author.value;identities.set(group.id,selected);try{sessionStorage.setItem('ritm.chat.author:'+group.id,selected)}catch{}refresh({forceBottom:nearBottom()});},{signal});
   text.addEventListener('input',()=>{err.textContent='';controls()},{signal});
   text.addEventListener('keydown',e=>{if(e.key==='Enter'&&!e.shiftKey&&!e.ctrlKey&&!e.altKey&&!e.metaKey&&!e.isComposing&&!matchMedia('(pointer:coarse)').matches){e.preventDefault();if(!send.disabled)form.requestSubmit()}},{signal});
-  form.addEventListener('submit',async e=>{e.preventDefault();if(send.disabled||sending)return;err.textContent='';sending=true;activeWrites++;controls();const original=text.value;try{if(server){await serverSend({kind:announcing?'announcement':'text',text:original.trim()});lastDraftId=null}else model.send(localStorage,group,selected,original,announcing?'announcement':'text');if(signal.aborted)return;if(text.value===original)text.value='';announcing=false;controls();await refresh({forceBottom:true});text.focus({preventScroll:true})}catch(e){err.textContent=e.name==='QuotaExceededError'?'В браузере нет места для сообщения.':(e.message||'Не удалось сохранить сообщение.')}finally{sending=false;activeWrites--;if(!signal.aborted)controls()}},{signal});
+  form.addEventListener('submit',async e=>{e.preventDefault();if(send.disabled||sending)return;err.textContent='';sending=true;activeWrites++;controls();const original=text.value;try{if(server){await serverSend({kind:announcing?'announcement':'text',text:original.trim()})}else model.send(localStorage,group,selected,original,announcing?'announcement':'text');if(signal.aborted){if(drafts.get(group.id)===original){drafts.delete(group.id);announcementDrafts.delete(group.id)}return}if(text.value===original)text.value='';announcing=false;controls();await refresh({forceBottom:true});text.focus({preventScroll:true})}catch(e){err.textContent=e.name==='QuotaExceededError'?'В браузере нет места для сообщения.':(e.message||'Не удалось сохранить сообщение.')}finally{sending=false;activeWrites--;if(!signal.aborted)controls()}},{signal});
   history.addEventListener('scroll',()=>{if(nearBottom())latest.hidden=true},{signal,passive:true});latest.addEventListener('click',bottom,{signal});
   if(server){
-   const cached=serverCache.get(group.id);if(cached){hasMore=cached.hasMore;olderRows=cached.olderRows;paint(cached.messages,{initial:true})}
+   const cached=serverCache.get(group.id);if(cached){hasMore=cached.hasMore;initialized=true;paint(cached.messages,{initial:true})}
    const timer=setInterval(()=>{if(!document.hidden&&!signal.aborted)refresh()},2000);signal.addEventListener('abort',()=>clearInterval(timer),{once:true});
   }else window.addEventListener('storage',e=>{if(e.key===null||e.key?.startsWith(model.prefix(group.id)))refresh()},{signal});
   controls();refresh({initial:!serverCache.has(group.id)});if(previous){if(!previous.near)history.scrollTop=previous.top;if(previous.focus){text.focus({preventScroll:true});text.setSelectionRange(previous.start,previous.end)}}
  }
- window.RitmChat={panel,beforeRender,mount,selectedAuthor,meetingPerson,share,get pending(){return activeWrites>0},clear(){mounted?.abort();mounted=null;serverCache.clear();drafts.clear();announcementDrafts.clear();resume=null}};
+ window.RitmChat={panel,beforeRender,mount,selectedAuthor,meetingPerson,share,get pending(){return activeWrites>0},clear(){mounted?.abort();mounted=null;serverCache.clear();drafts.clear();announcementDrafts.clear();retryKeys.clear();resume=null}};
 })();

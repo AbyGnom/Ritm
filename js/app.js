@@ -5,7 +5,7 @@ let state=server?M.empty():M.read(localStorage),draft=null,lastRoute='',guestRec
 let account=null,authRegister=false,authTarget='#create',workspaceSeq=0,busy=0,serverReady=!server,serverFailure='',guestData=null,guestRouteToken=null,guestError='',guestLoading=false,guestSeq=0,guestSaved=false,workspaceLoaded=!server;
 let joinRouteToken=null,joinData=null,joinError='',joinLoading=false,joinSeq=0,guestResultsOpen=false,guestPollBusy=false;
 const openedPersonal=new Set(),companyLinks=new Map();
- let companyPreviewToken=null,companyPreviewData=null,companyPreviewError='',companyPreviewLoading=false,noticeInbox={items:[],unread:0},noticeWho=null,noticeBusy=false,noticeSeen=new Set();
+ let companyPreviewToken=null,companyPreviewData=null,companyPreviewError='',companyPreviewLoading=false,noticeInbox={items:[],unread:0,important:[],hasMore:false},noticeHistory=[],noticeMore=false,noticeSeq=0,noticeWho=null,noticeBusy=false,noticeSeen=new Set();
  const platforms={steam:'Steam',discord:'Discord',telegram:'Telegram'};
 const guestViews=new Set(['guest','join']);
 const esc=v=>String(v??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
@@ -15,6 +15,7 @@ const icons={
  plus:'<path d="M12 5v14M5 12h14"/>', account:'<circle cx="12" cy="8" r="3.4"/><path d="M5 21v-2a7 7 0 0 1 14 0v2"/>',bell:'<path d="M18 8a6 6 0 0 0-12 0c0 7-3 7-3 9h18c0-2-3-2-3-9M10 21h4"/>', calendar:'<rect x="3" y="5" width="18" height="16" rx="3"/><path d="M7 3v4m10-4v4M3 10h18m-13 5h3m3 0h3"/>',
  people:'<circle cx="9" cy="8" r="3"/><path d="M3 20v-2a6 6 0 0 1 12 0v2m1-15a3 3 0 0 1 0 6m5 9v-2a5 5 0 0 0-3-4.6"/>',
  home:'<path d="m3 11 9-8 9 8v9H3zM9 20v-6h6v6"/>',
+ volume:'<path d="M3 9h4l5-4v14l-5-4H3zM16 8a6 6 0 0 1 0 8m3-11a10 10 0 0 1 0 14"/>', muted:'<path d="M3 9h4l5-4v14l-5-4H3zM16 10l5 5m0-5-5 5"/>',
  alert:'<path d="m12 3 10 18H2L12 3ZM12 9v5m0 3h.01"/>',
  check:'<path d="m5 12 4 4L19 6"/>', link:'<path d="m10 13 4-4m-6 7-2 2a4 4 0 0 1-5-5l4-4a4 4 0 0 1 5 0m4 6a4 4 0 0 0 5 0l4-4a4 4 0 0 0-5-5l-2 2"/>',
  clock:'<circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/>', lock:'<rect x="5" y="10" width="14" height="11" rx="3"/><path d="M8 10V7a4 4 0 0 1 8 0v3"/>',
@@ -50,6 +51,7 @@ function importNotice(m,b,old){
 }
 function route(){const hash=location.hash.slice(1)||'home';const [view,arg]=hash.split('/');return {view,arg,hash}}
 function motionButton(){const enabled=window.RitmMotion?.enabled()!==false;return '<button class="icon-btn motion-toggle" type="button" data-action="motion" title="'+(enabled?'Выключить анимации':'Включить анимации')+'" aria-label="'+(enabled?'Выключить анимации':'Включить анимации')+'" aria-pressed="'+enabled+'"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M4 13h3l3-7 4 12 3-7h3"/><path d="M4 5h4M16 19h4"/></svg></button>'}
+function soundButton(){const enabled=window.RitmSound?.enabled()!==false;const label=enabled?'Выключить звуки уведомлений':'Включить звуки уведомлений';return '<button class="icon-btn sound-toggle" type="button" data-action="sound" title="'+label+'" aria-label="'+label+'" aria-pressed="'+enabled+'">'+icon(enabled?'volume':'muted',20)+'</button>'}
 function hookPreviewButton(){return '<button class="hook-preview-btn" type="button" data-action="hook-preview" title="Тест анимации уведомления Босса">Хук</button>'}
 function themeButton(){const dark=document.documentElement.dataset.theme==='dark';return '<button class="icon-btn" type="button" data-action="theme" title="'+(dark?'Светлая тема':'Тёмная тема')+'" aria-label="'+(dark?'Включить светлую тему':'Включить тёмную тему')+'">'+icon(dark?'sun':'moon')+'</button>'}
 function pulseNavigation(){
@@ -62,7 +64,7 @@ function noticeButton(){return '<a class="icon-btn notice-inbox-button" href="#n
  const active=view==='create'||view==='results'||view==='response'?'meetings':view==='group'?'groups':view;
  const links=nav.map(([key,label])=>'<a href="#'+key+'" class="'+(active===key?'active':'')+'" '+(active===key?'aria-current="page"':'')+'>'+label+'</a>').join('');
  const mobile=nav.map(([key,label,i])=>'<a href="#'+key+'" class="'+(active===key?'active':'')+'" '+(active===key?'aria-current="page"':'')+'>'+icon(i,20)+label+'</a>').join('');
- return '<div class="wrap"><header class="topbar '+(guest?'guest-header':'')+'">'+logo()+'<nav class="nav" aria-label="Основное меню">'+links+'<span class="nav-marker" aria-hidden="true"></span></nav><div class="bar-actions">'+(!guest&&!server?hookPreviewButton():'')+motionButton()+themeButton()+(server&&account&&!guest?noticeButton():'')+(server&&!guest?'<a class="btn server-account sm" href="#account" aria-label="'+(account?'Мой аккаунт':'Войти')+'"><span class="server-account-icon">'+icon('account',19)+'</span><span class="server-account-text">'+esc(account?.name||'Войти')+'</span></a>':'')+(!guest?btn(icon('plus',18)+' Встреча','#create','primary sm'):'')+'</div></header><main id="main">'+content+'</main><footer class="footer">'+logo()+'<span>Встречайтесь чаще. Планируйте меньше.</span><span>'+ (server?'Серверная тестовая версия · этап 2':'Прототип · данные хранятся в браузере') +'</span>'+''+'</footer></div>'+(!guest?'<nav class="mobile-nav" aria-label="Мобильное меню">'+mobile+'</nav>':'')+(view==='home'?pulseNavigation():'')
+ return '<div class="wrap"><header class="topbar '+(guest?'guest-header':'')+'">'+logo()+'<nav class="nav" aria-label="Основное меню">'+links+'<span class="nav-marker" aria-hidden="true"></span></nav><div class="bar-actions">'+(!guest&&!server?hookPreviewButton():'')+motionButton()+themeButton()+soundButton()+(server&&account&&!guest?noticeButton():'')+(server&&!guest?'<a class="btn server-account sm" href="#account" aria-label="'+(account?'Мой аккаунт':'Войти')+'"><span class="server-account-icon">'+icon('account',19)+'</span><span class="server-account-text">'+esc(account?.name||'Войти')+'</span></a>':'')+(!guest?btn(icon('plus',18)+' Встреча','#create','primary sm'):'')+'</div></header><main id="main">'+content+'</main><footer class="footer">'+logo()+'<span>Встречайтесь чаще. Планируйте меньше.</span><span>'+ (server?'Серверная тестовая версия · этап 2':'Прототип · данные хранятся в браузере') +'</span>'+''+'</footer></div>'+(!guest?'<nav class="mobile-nav" aria-label="Мобильное меню">'+mobile+'</nav>':'')+(view==='home'?pulseNavigation():'')
 }
 function intro(eyebrow,title,description,cta=''){
  const kind=route().view,withHero=['meetings','groups','group','create','results'].includes(kind);
@@ -257,27 +259,48 @@ function accountView(){
   const p=companyPreviewData;
   return '<div class="guest-wrap">'+intro('Приглашение в компанию',p?esc(p.company):'Вступить в компанию','Личное приглашение даёт доступ к чату и встречам.')+'<section class="card stack">'+(companyPreviewLoading?'<p>Проверяем приглашение…</p>':companyPreviewError?'<p class="error">'+esc(companyPreviewError)+'</p>'+action('Повторить','company-preview-retry','sm'):p?'<h2>Приглашение для '+esc(p.name)+'</h2><p>После вступления имя будет связано с вашим аккаунтом. Вы сможете голосовать в компании и общаться в чате. Личные гостевые ссылки этого участника перестанут действовать, прежние голоса сохранятся.</p>'+(account?'<p class="small">Вы вошли как '+esc(account.name)+'.</p>'+action('Вступить в компанию','company-join','primary')+action('Сменить аккаунт','company-join-switch','quiet sm'):action('Войти или зарегистрироваться','company-join-login','primary')):'')+btn('На главную','#home','quiet')+'</section></div>';
  }
+ function mergeNotices(...rows){return [...new Map(rows.flat().map(n=>[n.id,n])).values()].sort((a,b)=>b.at.localeCompare(a.at)||b.id.localeCompare(a.id))}
+ function noticeRows(){return mergeNotices(noticeHistory,noticeInbox.items,noticeInbox.important||[])}
  function notificationsView(){
+  const rows=noticeRows(),important=(noticeInbox.important||[]).filter(n=>!n.read),pinned=new Set(important.map(n=>n.id));
+  const row=n=>{const d=window.RitmNotifications.describe(n.kind,n.payload||{});return '<article data-tone="'+esc(d.tone)+'" class="inbox-row '+(n.read?'':'unread')+'"><div class="inbox-mark">'+icon(d.icon==='check'?'check':d.icon==='alert'?'alert':n.kind.startsWith('chat.')?'people':d.icon.startsWith('calendar')?'calendar':'bell')+'</div><div class="inbox-copy"><strong>'+esc(d.title)+'</strong><p>'+esc(d.body||'')+'</p>'+(d.meta?'<span class="small">'+esc(d.meta)+'</span>':'')+'<time class="small" datetime="'+esc(n.at)+'">'+esc(new Intl.DateTimeFormat('ru-RU',{day:'numeric',month:'short',hour:'2-digit',minute:'2-digit'}).format(new Date(n.at)))+'</time></div>'+action(d.href?'Открыть':'Прочитать','notice-open','sm','data-notice="'+esc(n.id)+'"')+'</article>'};
   return intro('Ваши события','Уведомления','Ответы друзей, анонсы и новые сообщения в одном месте.',noticeInbox.unread?action('Прочитать все','notice-read-all','sm'):'')+
-   '<section class="card inbox-list">'+(noticeInbox.items.length?noticeInbox.items.map(n=>{const d=window.RitmNotifications.describe(n.kind,n.payload||{});return '<article data-tone="'+esc(d.tone)+'" class="inbox-row '+(n.read?'':'unread')+'"><div class="inbox-mark">'+icon(d.icon==='check'?'check':d.icon==='alert'?'alert':n.kind.startsWith('chat.')?'people':d.icon.startsWith('calendar')?'calendar':'bell')+'</div><div class="inbox-copy"><strong>'+esc(d.title)+'</strong><p>'+esc(d.body||'')+'</p>'+(d.meta?'<span class="small">'+esc(d.meta)+'</span>':'')+'<time class="small" datetime="'+esc(n.at)+'">'+esc(new Intl.DateTimeFormat('ru-RU',{day:'numeric',month:'short',hour:'2-digit',minute:'2-digit'}).format(new Date(n.at)))+'</time></div>'+action(d.href?'Открыть':'Прочитать','notice-open','sm','data-notice="'+esc(n.id)+'"')+'</article>'}).join(''):'<div class="empty"><h2>Пока тихо</h2><p class="muted">Здесь появятся события ваших компаний.</p></div>')+'</section>'
+   (important.length?'<section class="card inbox-list inbox-important"><div class="section-title"><h2>Непрочитанные анонсы</h2>'+badge(important.length,'lav')+'</div>'+important.map(row).join('')+'</section>':'')+
+   '<section class="card inbox-list">'+(rows.length?rows.filter(n=>!pinned.has(n.id)).map(row).join(''):'<div class="empty"><h2>Пока тихо</h2><p class="muted">Здесь появятся события ваших компаний.</p></div>')+((noticeHistory.length?noticeMore:noticeInbox.hasMore)?action('Загрузить ещё','notice-load-older','sm','data-notice-more="true"'):'')+'</section>'
  }
- function clearServerSession(){joinRouteToken=null;joinData=null;joinSeq++;guestRouteToken=null;guestData=null;guestSeq++;window.RitmChat?.clear();companyLinks.clear();noticeInbox={items:[],unread:0};noticeWho=null;noticeSeen.clear()}
+ function clearServerSession(){window.RitmNotifications?.clear();joinRouteToken=null;joinData=null;joinSeq++;guestRouteToken=null;guestData=null;guestSeq++;window.RitmChat?.clear();companyLinks.clear();noticeInbox={items:[],unread:0,important:[],hasMore:false};noticeHistory=[];noticeMore=false;noticeSeq++;noticeBusy=false;noticeWho=null;noticeSeen.clear()}
  async function loadNotices({toastNew=false}={}){
   if(!account||noticeBusy)return;
-  const who=account.id;noticeBusy=true;try{
-   const next=await B.notices();if(account?.id!==who)return;
+  const who=account.id,seq=++noticeSeq;noticeBusy=true;try{
+   const next=await B.notices();if(account?.id!==who||seq!==noticeSeq)return;
    const first=noticeWho!==who,old=noticeInbox;noticeWho=who;
-   if(first)noticeSeen=new Set(next.items.map(n=>n.id));
+   const observed=mergeNotices(next.items,next.important||[]);
+   if(first)noticeSeen=new Set(observed.map(n=>n.id));
    else if(toastNew){
-    const fresh=next.items.filter(n=>!n.read&&!noticeSeen.has(n.id));
-    for(const n of fresh.slice(0,3).reverse())if(!(n.kind.startsWith('chat.')&&n.payload?.href==='#'+route().hash))notify(n.kind,{...n.payload,eventId:n.id});
+    const fresh=observed.filter(n=>!n.read&&!noticeSeen.has(n.id)&&!((n.kind==='chat.message'||n.kind==='chat.poll')&&n.payload?.href==='#'+route().hash));
+    // Announcements matter even when the recipient is already in that chat.
+    // Prioritize them over ordinary message toasts in a burst.
+    const announcements=fresh.filter(n=>n.kind==='chat.announcement'),other=fresh.filter(n=>n.kind!=='chat.announcement');
+    for(const n of [...announcements,...other].slice(0,3).reverse())notify(n.kind,{...n.payload,eventId:n.id});
    }
-   for(const n of next.items)noticeSeen.add(n.id);if(noticeSeen.size>1000)noticeSeen=new Set(next.items.map(n=>n.id));
+   for(const n of observed)noticeSeen.add(n.id);if(noticeSeen.size>1000)noticeSeen=new Set(observed.map(n=>n.id));
+   if(noticeHistory.length){noticeHistory=mergeNotices(noticeHistory,old.items);if(next.unread===0)noticeHistory=noticeHistory.map(n=>({...n,read:true}))}
    noticeInbox=next;
    if(route().view==='notifications'&&JSON.stringify(old)!==JSON.stringify(next))render();
    else{const button=document.querySelector('.notice-inbox-button');if(button&&old.unread!==next.unread){const replacement=document.createElement('template');replacement.innerHTML=noticeButton();button.replaceWith(replacement.content.firstElementChild)}}
   }catch(e){if(e.status===401&&account?.id===who)clearServerSession()}
-  finally{noticeBusy=false}
+  finally{if(seq===noticeSeq)noticeBusy=false}
+ }
+ async function readNotices(body){
+  const seq=++noticeSeq,who=account?.id;noticeBusy=true;
+  try{const next=await B.readNotices(body);if(seq!==noticeSeq||account?.id!==who)return false;
+   noticeHistory=noticeHistory.map(n=>body.all||body.ids?.includes(n.id)?{...n,read:true}:n);noticeInbox=next;return true;
+  }finally{if(seq===noticeSeq)noticeBusy=false}
+ }
+ async function loadOlderNotices(){
+  const cursor=(noticeHistory.at(-1)||noticeInbox.items.at(-1))?.id;if(!cursor)return;
+  const seq=++noticeSeq,who=account?.id;noticeBusy=true;
+  try{const older=await B.notices(cursor);if(seq!==noticeSeq||account?.id!==who)return;noticeHistory=mergeNotices(noticeHistory,noticeInbox.items,older.items);noticeMore=older.hasMore;render()}finally{if(seq===noticeSeq)noticeBusy=false}
  }
 function claimBrowserKey(){
  const storageKey='ritm.guest-browser.v1';
@@ -301,7 +324,7 @@ function joinPage(token){
 function signedInvitePage(m){
  const match=m.kind==='account-match',pending=m.decision==='pending',declined=m.decision==='declined';
  const heading=match?(declined?'Запрос отклонён':pending?'Ждём подтверждения':'Вы в списке приглашённых'):'Ваш аккаунт не приглашён';
- const explanation=match?(declined?'Организатор отклонил запрос. Попросите его прислать персональное приглашение в компанию.':pending?'Организатор получил запрос. Как только он подтвердит аккаунт, встреча откроется автоматически.':'Имя совпало с приглашением. Поскольку ники могут повторяться, организатор должен подтвердить аккаунт один раз. '+(m.company?'После подтверждения будут доступны чат и будущие встречи компании.':'После подтверждения встреча появится в разделе «Мои встречи».')):'Этот аккаунт не связан ни с одним приглашённым участником. Попросите организатора добавить вас или войдите под правильным аккаунтом.';
+ const explanation=match?(declined?'Организатор отклонил запрос. Попросите его обновить персональное приглашение.':pending?'Организатор получил запрос. Как только он подтвердит аккаунт, встреча откроется автоматически.':'Имя совпало с приглашением. Поскольку ники могут повторяться, организатор должен подтвердить аккаунт один раз. '+(m.company?'После подтверждения будут доступны чат и будущие встречи компании.':'После подтверждения встреча появится в разделе «Мои встречи».')):'Этот аккаунт не связан ни с одним приглашённым участником. Попросите организатора добавить вас или войдите под правильным аккаунтом.';
  return '<div class="guest-wrap server-guest">'+intro('',heading,match?esc(m.title):'Доступ к встрече ограничен')+'<section class="card stack"><div class="server-guest-name">'+ava({name:m.accountName})+'<div><strong>'+esc(m.accountName)+'</strong><div class="small">Вы вошли в Ритм</div></div></div>'+(match&&m.company?badge(m.company,'lav'):'')+'<p>'+esc(explanation)+'</p>'+(match&&!m.decision?'<p class="small">В запросе организатор увидит ваше имя и email аккаунта.</p>'+action('Запросить подключение','request-account-access','primary block'):pending?action('Проверить статус',route().view==='guest'?'server-guest-retry':'server-join-retry','sm'): '')+'<div class="actions">'+action('Сменить аккаунт','company-join-switch','quiet sm')+btn('Мои встречи','#meetings','quiet sm')+'</div></section></div>';
 }
 async function loadJoin(token,{quiet=false}={}){
@@ -415,8 +438,9 @@ app.addEventListener('click',async e=>{
  case 'company-join-switch':{const target='#'+route().hash;await B.logout();clearServerSession();account=null;state=M.empty();workspaceLoaded=false;workspaceSeq++;authTarget=target;navigate('#account');break}
  case 'company-join':{busy++;el.disabled=true;try{const joined=await B.companyJoin(route().arg);companyPreviewToken=null;companyPreviewData=null;await loadWorkspace();navigate('#group/'+joined.companyId);successToast('Вы вступили в компанию')}finally{busy--;el.disabled=false}break}
  case 'server-share-poll':{const g=m&&getGroup(m.groupId);if(!g)break;busy++;el.disabled=true;try{await window.RitmChat.share(g,m);navigate('#group/'+g.id);successToast('Встреча опубликована в чате')}finally{busy--;el.disabled=false}break}
- case 'notice-open':{const n=noticeInbox.items.find(v=>v.id===el.dataset.notice);if(!n)break;noticeInbox=await B.readNotices({ids:[n.id]});const d=window.RitmNotifications.describe(n.kind,n.payload||{});if(d.href)navigate(d.href);else render();break}
- case 'notice-read-all':noticeInbox=await B.readNotices({all:true});render();break;
+ case 'notice-open':{const n=noticeRows().find(v=>v.id===el.dataset.notice);if(!n||!await readNotices({ids:[n.id]}))break;const d=window.RitmNotifications.describe(n.kind,n.payload||{});if(d.href)navigate(d.href);else render();break}
+ case 'notice-read-all':await readNotices({all:true});render();break;
+ case 'notice-load-older':el.disabled=true;try{await loadOlderNotices()}finally{el.disabled=false}break;
  case 'server-login-mode':authRegister=false;render();break;
  case 'server-register-mode':authRegister=true;render();break;
  case 'server-retry':serverReady=false;render();await startServer();break;
@@ -432,10 +456,11 @@ app.addEventListener('click',async e=>{
  case 'rotate-shared-invite':{if(!m||!window.confirm('Старая общая ссылка перестанет открываться. Голоса, выбранные имена и персональные ссылки сохранятся. Обновить ссылку?'))break;el.disabled=true;busy++;try{await B.rotateShare(m.id);await loadWorkspace();render();successToast('Общая ссылка обновлена')}finally{busy--;el.disabled=false}break}
  case 'reset-server-guest':{if(!m||!window.confirm('Освободить имя? Текущий голос этого гостя будет удалён, прежняя персональная ссылка перестанет работать. Другие ответы останутся.'))break;el.disabled=true;busy++;try{await B.resetParticipant(m.id,el.dataset.participant);await loadWorkspace();render();successToast('Имя снова доступно для выбора')}finally{busy--;el.disabled=false}break}
  case 'server-logout':await B.logout();clearServerSession();account=null;state=M.empty();workspaceLoaded=false;draft=null;workspaceSeq++;authTarget='#create';navigate('#account');break;
- case 'rotate-server-invite':{if(!m||!window.confirm('Старая ссылка перестанет работать. Обновить приглашение?'))break;el.disabled=true;busy++;try{await B.rotate(m.id,el.dataset.participant);await loadWorkspace();render();successToast('Ссылка обновлена')}finally{busy--;el.disabled=false}break}
+ case 'rotate-server-invite':{if(!m||!window.confirm('Старая ссылка перестанет работать. Отклонённые запросы смогут быть отправлены заново. Обновить приглашение?'))break;el.disabled=true;busy++;try{await B.rotate(m.id,el.dataset.participant);await loadWorkspace();render();successToast('Ссылка обновлена')}finally{busy--;el.disabled=false}break}
  case 'copy-server-invite':{const i=Number(el.dataset.linkIndex),link=m?.invites?.[i];if(link)await copy(fullUrl('#guest/'+link.token),document.querySelector('#guest-link-'+i));break}
  case 'hook-preview':{const previous=document.querySelector('.ritm-notice[data-event="hook.preview"]');if(previous)await window.RitmNotifications.dismiss(previous.dataset.noticeId);notify('hook.preview',{eventId:'hook-preview'});break}
  case 'motion':{window.RitmMotion.set(window.RitmMotion.enabled()?'off':'on');el.outerHTML=motionButton();document.querySelector('[data-action=motion]')?.focus({preventScroll:true});successToast(window.RitmMotion.enabled()?'Анимации включены':'Анимации выключены');break}
+ case 'sound':{window.RitmSound?.set(!window.RitmSound.enabled(),{preview:true});break}
  case 'theme':{const theme=document.documentElement.dataset.theme==='dark'?'light':'dark';document.documentElement.dataset.theme=theme;try{localStorage.setItem('ritm.theme',theme)}catch(e){}el.outerHTML=themeButton();document.querySelector('[data-action=theme]')?.focus({preventScroll:true});window.RitmVisual?.theme();break}
  case 'replay-intro':window.RitmVisual?.replay();break;
  case 'demo':if(server){authTarget='#create';navigate('#create');break}M.seed(state);save();navigate('#results/'+state.meetings.find(m=>m.example).id);break;
@@ -517,6 +542,7 @@ app.addEventListener('submit',async e=>{
 });
 document.querySelector('.skip').addEventListener('click',e=>{e.preventDefault();const main=document.querySelector('#main');main.tabIndex=-1;main.focus();main.scrollIntoView()});
 window.addEventListener('hashchange',animateRoute);
+document.addEventListener('ritm:sound',()=>{const el=document.querySelector('[data-action=sound]');if(el){const focused=document.activeElement===el;el.outerHTML=soundButton();if(focused)document.querySelector('[data-action=sound]')?.focus({preventScroll:true})}});
 window.addEventListener('storage',e=>{
  if(!server&&e.key===M.KEY){
   const before=state;state=M.read(localStorage);

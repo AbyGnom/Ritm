@@ -9,11 +9,14 @@
   'vote.saved':p=>({tone:'success',icon:'check',title:p.updated?'Ответ обновлён':'Ответ сохранён',body:clean(p.meeting),meta:p.local?'Ответ учтён в результатах встречи':'Передайте ссылку с ответом организатору'}),
   'meeting.confirmed':p=>({tone:'success',icon:'calendar-check',title:'Встреча подтверждена',body:clean(p.meeting),meta:clean(p.when),action:p.href?'К встрече':null,href:p.href}),
   'chat.message':p=>({tone:'neutral',icon:'info',title:'Сообщение в компании',body:[clean(p.person,40),clean(p.body,110)].filter(Boolean).join(': '),meta:clean(p.company,60),action:'В чат',href:p.href}),
-  'chat.announcement':p=>({tone:'neutral',icon:'info',title:'Новый анонс',body:clean(p.body,140),meta:clean(p.company,60),action:'В чат',href:p.href}),
+  'chat.announcement':p=>({tone:'neutral',icon:'announce',title:'Новый анонс',body:clean(p.body,140),meta:clean(p.company,60),action:'В чат',href:p.href}),
   'chat.poll':p=>({tone:'neutral',icon:'vote',title:'Голосование в чате',body:clean(p.body,140),meta:clean(p.company,60),action:'В чат',href:p.href}),
   'company.joined':p=>({tone:'success',icon:'check',title:'Новый участник компании',body:clean(p.person,60),meta:clean(p.company,60),action:'В чат',href:p.href}),
   'meeting.access-request':p=>({tone:'neutral',icon:'info',title:'Запрос на подключение',body:[clean(p.person,60),clean(p.meeting,100)].filter(Boolean).join(' · '),action:'Проверить',href:p.href}),
   'meeting.access-approved':p=>({tone:'success',icon:'check',title:'Приглашение принято',body:clean(p.meeting),action:'К встрече',href:p.href}),
+  'meeting.access-declined':p=>({tone:'neutral',icon:'info',title:'Запрос не подтверждён',body:clean(p.meeting),meta:'Обратитесь к организатору.',action:'Мои встречи',href:p.href}),
+  'meeting.cancelled':p=>({tone:'warning',icon:'alert',title:'Встреча отменена',body:clean(p.meeting),action:'Мои встречи',href:p.href}),
+  'company.disconnected':p=>({tone:'neutral',icon:'info',title:'Доступ к компании закрыт',body:clean(p.company)||'Организатор отключил ваш аккаунт.',meta:'Организатор отключил ваш аккаунт.',action:'Мои компании',href:'#groups'}),
   'meeting.deleted':p=>({tone:'success',icon:'check',title:'Встреча удалена',body:clean(p.meeting),meta:'Из этого браузера'}),
   'copy.success':p=>({tone:'success',icon:'copy',title:'Скопировано',body:clean(p.body)||'Можно вставить в чат'}),
   'success':p=>({tone:'success',icon:'check',title:clean(p.title||'Готово',120),body:clean(p.body),duration:4000}),
@@ -53,6 +56,7 @@
   copy:'<rect x="8" y="8" width="12" height="12" rx="2.5"/><path d="M16 8V5a1 1 0 0 0-1-1H5a1 1 0 0 0-1 1v10a1 1 0 0 0 1 1h3"/>',
   trash:'<path d="M4 7h16M9 7V4h6v3m3 0-1 13H7L6 7m4 4v5m4-5v5"/>',
   alert:'<path d="m10.5 4-8 14a1.5 1.5 0 0 0 1.3 2.2h16.4A1.5 1.5 0 0 0 21.5 18l-8-14a1.7 1.7 0 0 0-3 0ZM12 9v4m0 3h.01"/>',
+  announce:'<path d="M3 9h5l11-5v16L8 15H3zM8 15l2 6h3l-2-5m10-7h2m-2 6h2"/>',
   info:'<circle cx="12" cy="12" r="9"/><path d="M12 11v5m0-8h.01"/>'
  };
  const svg=(path,size=24)=>'<svg xmlns="http://www.w3.org/2000/svg" width="'+size+'" height="'+size+'" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">'+path+'</svg>';
@@ -117,7 +121,7 @@
   const markShown=()=>{
    if(active!==item||item.abort.signal.aborted||item.phase!=='enter')return;
    if(item.detail.type==='hook.preview'&&!item.card.dataset.hookMode){item.card.dataset.hookMode='fallback';const meta=item.card.querySelector('.notice-meta');if(meta)meta.textContent='3D-режим недоступен. Проверьте WebGL2.'}
-   item.phase='shown';item.card.dataset.phase='shown';events.dispatchEvent(new CustomEvent('shown',{detail:{id:item.id,type:item.detail.type,element:item.card}}));resume(item);
+   item.phase='shown';item.card.dataset.phase='shown';events.dispatchEvent(new CustomEvent('shown',{detail:{id:item.id,type:item.detail.type,element:item.card}}));root.RitmSound?.play(item.detail);resume(item);
   };
   const enter=async()=>{
    try{
@@ -164,5 +168,9 @@
  document.addEventListener('visibilitychange',()=>{if(active){if(document.hidden)hold(active,'document');else release(active,'document')}});
  document.addEventListener('ritm:render',setTop);window.addEventListener('resize',setTop);window.visualViewport?.addEventListener('resize',setTop);
  document.addEventListener('ritm:motion',()=>{if(reduced()&&active?.phase==='enter')active.animation?.finish()});
- root.RitmNotifications={notify,describe,changedVotes,events,dismiss,setEntrance(adapter){if(adapter!==null&&typeof adapter!=='function')throw TypeError('Expected animation adapter');entranceAdapter=adapter},get pending(){return queue.length+(active?1:0)}};
+ function clear(){
+  queue=[];const item=active;active=null;if(item){clearTimeout(item.timer);clearTimeout(item.hoverTimer);item.abort.abort();item.animation?.cancel();item.countdown?.cancel()}
+  host.replaceChildren();live.textContent='';urgent.textContent='';root.RitmSound?.stop();
+ }
+ root.RitmNotifications={notify,describe,changedVotes,events,dismiss,clear,setEntrance(adapter){if(adapter!==null&&typeof adapter!=='function')throw TypeError('Expected animation adapter');entranceAdapter=adapter},get pending(){return queue.length+(active?1:0)}};
 })(typeof window==='undefined'?globalThis:window);

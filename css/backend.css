@@ -183,3 +183,8 @@ body:not([data-view=home]) .server-guest .page-intro h1{
 .access-request-row .server-guest-name{min-width:0}
 .access-request-row .small{overflow-wrap:anywhere}
 .access-request-row .actions{flex-wrap:wrap}
+
+@media(max-width:359px){.topbar .bar-actions .sound-toggle{width:30px;min-width:30px;height:34px}.topbar .bar-actions{gap:3px}}
+
+.inbox-important{margin-bottom:20px;border-color:var(--line)}
+.inbox-list [data-notice-more]{margin-top:16px}

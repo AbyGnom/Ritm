@@ -56,7 +56,14 @@ test('named account requires owner approval, binds old anonymous vote, future co
  const solo=ok(await req('/meetings',{method:'POST',cookie:owner.cookie,body:plan('', ['Kate'])}),201);
  assert.equal(ok(await req('/guest',{guest:solo.invites[0].token,cookie:kate.cookie})).kind,'account-match');
  ok(await req('/guest/account-request',{method:'POST',guest:solo.invites[0].token,cookie:kate.cookie,body:{}}),201);
- const q=(await ws(owner)).meetings.find(x=>x.id===solo.id).accessRequests[0];ok(await decide(solo,q,owner,true),201);
+ const q=(await ws(owner)).meetings.find(x=>x.id===solo.id).accessRequests[0];ok(await decide(solo,q,owner,false),201);
+ assert.equal(ok(await view(solo,kate)).decision,'declined');
+ assert(ok(await req('/notifications',{cookie:kate.cookie})).items.some(n=>n.kind==='meeting.access-declined'));
+ const reissued=ok(await req('/meetings/'+solo.id+'/invites/'+solo.invites[0].participantId+'/rotate',{method:'POST',cookie:owner.cookie,body:{}}),201);
+ assert.equal((await req('/guest',{guest:solo.invites[0].token,cookie:kate.cookie})).status,404);
+ assert.equal(ok(await req('/guest',{guest:reissued.invites[0].token,cookie:kate.cookie})).decision,null);
+ ok(await req('/guest/account-request',{method:'POST',guest:reissued.invites[0].token,cookie:kate.cookie,body:{}}),201);
+ const q2=(await ws(owner)).meetings.find(x=>x.id===solo.id).accessRequests[0];ok(await decide(solo,q2,owner,true),201);
  const k=await ws(kate);assert.equal(k.groups.length,0);assert(k.meetings.some(x=>x.id===solo.id&&x.myParticipantId));
  assert.equal(ok(await view(solo,kate)).kind,'account');ok(await req('/member-meetings/'+solo.id+'/vote',{method:'PUT',cookie:kate.cookie,body:{choices:[solo.slots[0].id]}}));
  assert.equal((await ws(kate)).meetings[0].answered,true);

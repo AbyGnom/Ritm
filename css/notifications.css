@@ -29,3 +29,6 @@ html[data-hook-notice=active] [data-mini-mascot]{visibility:hidden}
 .hook-preview-btn{height:40px;padding:0 12px;flex:none;border:1px solid var(--line);border-radius:8px;background:transparent;color:var(--ink);font:650 13px/1 Onest,Arial,sans-serif}
 .hook-preview-btn:hover{color:var(--accent);border-color:var(--accent);background:var(--soft)}
 @media(max-width:650px){.hook-preview-btn{height:36px;padding:0 9px;font-size:12px}.bar-actions{gap:6px}}
+
+.sound-toggle[aria-pressed=false]{color:var(--muted);background:var(--soft)}
+.sound-toggle[aria-pressed=true]:hover{color:var(--accent)}
