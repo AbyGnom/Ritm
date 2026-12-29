@@ -31,7 +31,7 @@ function validateSlots(input:z.infer<typeof createSchema>){
   const slots=input.slots.map(s=>{
     const start=DateTime.fromISO(s.date+'T'+s.start,{zone:input.zone});
     const end=DateTime.fromISO(s.date+'T'+s.end,{zone:input.zone});
-    if(!start.isValid||!end.isValid||start.toFormat('yyyy-MM-dd HH:mm')!==s.date+' '+s.start||end.toFormat('yyyy-MM-dd HH:mm')!==s.date+' '+s.end||start.getPossibleOffsets().length!==1||end.getPossibleOffsets().length!==1||end<=start||end<=check)
+    if(!start.isValid||!end.isValid||start.toFormat('yyyy-MM-dd HH:mm')!==s.date+' '+s.start||end.toFormat('yyyy-MM-dd HH:mm')!==s.date+' '+s.end||start.getPossibleOffsets().length!==1||end.getPossibleOffsets().length!==1||end<=start||start<=check)
       throw new BadRequestException('Укажите корректные будущие часы без неоднозначного перехода времени.');
     const key=start.toMillis()+'|'+end.toMillis();
     if(seen.has(key))throw new BadRequestException('Одинаковые варианты времени не нужны.');seen.add(key);
@@ -154,6 +154,7 @@ export class MeetingsService {
     await this.lock(tx,id,user.id);const m=await this.ownerMeeting(tx,user.id,id);
     if(m.confirmedSlotId)throw new ConflictException('Встреча уже подтверждена.');
     const r=rank(m),slot=r.slots.find(s=>s.id===input.slotId);
+    const scheduled=m.slots.find(s=>s.id===input.slotId);if(scheduled&&scheduled.startAt.getTime()<=Date.now())throw new ConflictException('Это время уже прошло. Выберите будущее окно или создайте новую встречу.');
     if(!r.complete)throw new ConflictException('Сначала дождитесь всех ответов.');
     if(!slot||!slot.count)throw new BadRequestException('Этот вариант никому не подходит.');
     if(slot.count!==r.total&&!input.allowPartial)throw new ConflictException('Не все участники свободны. Подтвердите частичный вариант явно.');
