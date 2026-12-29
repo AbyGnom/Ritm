@@ -120,12 +120,12 @@
   events.dispatchEvent(new CustomEvent('before-enter',{detail:{id:item.id,type:item.detail.type,element:item.card}}));
   const markShown=()=>{
    if(active!==item||item.abort.signal.aborted||item.phase!=='enter')return;
-   if(item.detail.type==='hook.preview'&&!item.card.dataset.hookMode){item.card.dataset.hookMode='fallback';const meta=item.card.querySelector('.notice-meta');if(meta)meta.textContent='3D-режим недоступен. Проверьте WebGL2.'}
+   if(item.detail.type==='hook.preview'&&!item.card.dataset.hookMode){item.card.dataset.hookMode='fallback';const meta=item.card.querySelector('.notice-meta');if(meta)meta.textContent=reduced()?'Анимации отключены.':'3D-режим недоступен. Проверьте WebGL2.'}
    item.phase='shown';item.card.dataset.phase='shown';events.dispatchEvent(new CustomEvent('shown',{detail:{id:item.id,type:item.detail.type,element:item.card}}));root.RitmSound?.play(item.detail);resume(item);
   };
   const enter=async()=>{
    try{
-    if((item.detail.type==='hook.preview'||!reduced())&&entranceAdapter){
+    if(!reduced()&&entranceAdapter){
      try{await entranceAdapter({element:item.card,detail:{...item.detail},getRect:()=>item.card.getBoundingClientRect(),playDefault:()=>defaultEnter(item),onSettled:markShown,signal:item.abort.signal})}
      catch(e){if(!item.abort.signal.aborted)await defaultEnter(item)}
     }else await defaultEnter(item);
@@ -167,7 +167,7 @@
  }
  document.addEventListener('visibilitychange',()=>{if(active){if(document.hidden)hold(active,'document');else release(active,'document')}});
  document.addEventListener('ritm:render',setTop);window.addEventListener('resize',setTop);window.visualViewport?.addEventListener('resize',setTop);
- document.addEventListener('ritm:motion',()=>{if(reduced()&&active?.phase==='enter')active.animation?.finish()});
+ document.addEventListener('ritm:motion',()=>{if(reduced()&&active){active.animation?.finish();active.countdown?.cancel()}});
  function clear(){
   queue=[];const item=active;active=null;if(item){clearTimeout(item.timer);clearTimeout(item.hoverTimer);item.abort.abort();item.animation?.cancel();item.countdown?.cancel()}
   host.replaceChildren();live.textContent='';urgent.textContent='';root.RitmSound?.stop();

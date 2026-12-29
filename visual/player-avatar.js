@@ -18,11 +18,14 @@ export function createPlayerAvatar(parent,id,{seat=null,onReady=()=>{},yaw=0}={}
  asset(id).then(g=>{
   if(dead)return;model=clone(g.scene);root.add(model);model.traverse(o=>{if(o.isBone)bones[o.name]=o;if(o.isMesh){o.geometry=o.geometry.clone();o.material=o.material.clone();o.frustumCulled=false; // Preserve authored PBR materials and skin pigmentation.
    }});
-  root.updateMatrixWorld(true);footBase=feetY();start=performance.now()/1000;ready=true;onReady(true)
+  root.updateMatrixWorld(true);footBase=feetY();ready=true;onReady(true)
  }).catch(()=>{if(!dead)onReady(false)});
  function update(now,motion=true,viewYaw=yaw){
   if(!model)return;
-  const elapsed=Math.max(0,now-(start??now)),t=motion?elapsed:0,idle=seat?Math.max(0,t-1.25):t;
+  // Use the owning scene's clock, which pauses when out of view.
+  start??=now;
+  if(!motion&&seat)start=now-1.30;
+  const elapsed=Math.max(0,now-start),t=motion?elapsed:0,idle=seat?Math.max(0,t-1.25):t;
   const sit=seat?(motion?smooth(elapsed/1.30):1):0;progress=sit;
   const breathe=motion?Math.sin(idle*1.5):0,settle=Math.sin(Math.PI*sit);
   root.rotation.set(0,seat?T.MathUtils.clamp(seat.yaw||0,-1.05,1.05):viewYaw,0,'YXZ');
@@ -48,8 +51,13 @@ export function createWardrobePreview(){
  const light=new T.DirectionalLight(0xffecd4,1.35);light.position.set(-3,4,5);scene.add(light);
  const fill=new T.DirectionalLight(0xdce9ff,.92);fill.position.set(3,2,4);scene.add(fill);const bounce=new T.DirectionalLight(0xffeee1,.80);bounce.position.set(0,-1.7,3.8);scene.add(bounce);
  try{renderer=new T.WebGLRenderer({canvas,alpha:true,antialias:true,powerPreference:'low-power'});renderer.setClearColor(0,0);renderer.outputColorSpace=T.SRGBColorSpace;renderer.toneMapping=T.ACESFilmicToneMapping;renderer.toneMappingExposure=1.04;renderer.setPixelRatio(Math.min(1.5,devicePixelRatio||1))}catch{return null}
- const enabled=()=>window.RitmMotion?.enabled()!==false&&!matchMedia('(prefers-reduced-motion: reduce)').matches;
- const render=now=>{frame=0;if(dead||!visible||document.hidden)return;avatar?.update(now/1000,enabled(),angle+(enabled()&&!drag ? .012*Math.sin(now/2200) : 0));renderer.render(scene,camera);panel.dataset.avatarDrawCalls=String(renderer.info.render.calls);panel.dataset.avatarTriangles=String(renderer.info.render.triangles);if(avatar?.ready&&!panel.dataset.avatarDebug){let rows=[];avatar.root.traverse(o=>{if(o.isMesh){const a=o.getVertexPosition(0,new T.Vector3()).applyMatrix4(o.matrixWorld),projected=a.clone().project(camera);rows.push({name:o.name,visible:o.visible,position:o.position.toArray(),vertex:a.toArray(),project:projected.toArray(),indices:o.geometry.index?.count})}});panel.dataset.avatarDebug=JSON.stringify(rows)}if(enabled()&&visible)frame=requestAnimationFrame(render)};
+ const enabled=()=>window.RitmMotion?.enabled()??!matchMedia('(prefers-reduced-motion: reduce)').matches;
+ let clock=0,stamp=null;
+ const render=now=>{frame=0;if(dead||!visible||document.hidden)return;
+  if(enabled()&&stamp!==null)clock+=Math.min(.08,(now-stamp)/1000);
+  stamp=now;
+  avatar?.update(clock,enabled(),angle+(enabled()&&!drag ? .012*Math.sin(clock/2.2) : 0));
+  renderer.render(scene,camera);panel.dataset.avatarDrawCalls=String(renderer.info.render.calls);panel.dataset.avatarTriangles=String(renderer.info.render.triangles);if(avatar?.ready&&!panel.dataset.avatarDebug){let rows=[];avatar.root.traverse(o=>{if(o.isMesh){const a=o.getVertexPosition(0,new T.Vector3()).applyMatrix4(o.matrixWorld),projected=a.clone().project(camera);rows.push({name:o.name,visible:o.visible,position:o.position.toArray(),vertex:a.toArray(),project:projected.toArray(),indices:o.geometry.index?.count})}});panel.dataset.avatarDebug=JSON.stringify(rows)}if(enabled()&&visible)frame=requestAnimationFrame(render)};
  // Render once even when motion is disabled, if model selection/drag changes.
  const request=()=>{if(!frame&&!dead)frame=requestAnimationFrame(render)};
  const fit=()=>{const r=canvas.getBoundingClientRect();camera.aspect=Math.max(.2,r.width/r.height);camera.updateProjectionMatrix();renderer.setSize(Math.max(1,r.width),Math.max(1,r.height),false);request()};
@@ -61,9 +69,10 @@ export function createWardrobePreview(){
  const pointerMove=e=>{if(!drag)return;angle=drag.angle+(e.clientX-drag.x)*.014;panel.dataset.avatarAngle=String(angle);request()};
  const pointerUp=()=>{drag=null};
  const change=e=>select(e.detail?.avatarId);
- const observe=new ResizeObserver(fit);observe.observe(canvas);const view=new IntersectionObserver(es=>{visible=es[0].isIntersecting;if(visible)request();else{cancelAnimationFrame(frame);frame=0}});view.observe(panel);
+ const observe=new ResizeObserver(fit);observe.observe(canvas);const view=new IntersectionObserver(es=>{visible=es[0].isIntersecting;stamp=null;if(visible)request();else{cancelAnimationFrame(frame);frame=0}});view.observe(panel);
  canvas.addEventListener('pointerdown',pointerDown);canvas.addEventListener('pointermove',pointerMove);canvas.addEventListener('pointerup',pointerUp);canvas.addEventListener('pointercancel',pointerUp);
- document.addEventListener('ritm:avatar-select',change);document.addEventListener('ritm:motion',request);document.addEventListener('visibilitychange',request);
+ const resume=()=>{stamp=null;request()};
+ document.addEventListener('ritm:avatar-select',change);document.addEventListener('ritm:motion',resume);document.addEventListener('visibilitychange',resume);
  select(panel.dataset.previewAvatar||'01');fit();
- return {destroy(){dead=true;cancelAnimationFrame(frame);observe.disconnect();view.disconnect();document.removeEventListener('ritm:avatar-select',change);document.removeEventListener('ritm:motion',request);document.removeEventListener('visibilitychange',request);canvas.removeEventListener('pointerdown',pointerDown);canvas.removeEventListener('pointermove',pointerMove);canvas.removeEventListener('pointerup',pointerUp);canvas.removeEventListener('pointercancel',pointerUp);avatar?.destroy();renderer.dispose()}}
+ return {destroy(){dead=true;cancelAnimationFrame(frame);observe.disconnect();view.disconnect();document.removeEventListener('ritm:avatar-select',change);document.removeEventListener('ritm:motion',resume);document.removeEventListener('visibilitychange',resume);canvas.removeEventListener('pointerdown',pointerDown);canvas.removeEventListener('pointermove',pointerMove);canvas.removeEventListener('pointerup',pointerUp);canvas.removeEventListener('pointercancel',pointerUp);avatar?.destroy();renderer.dispose()}}
 }

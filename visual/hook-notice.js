@@ -4,7 +4,7 @@ import {clone} from 'three/addons/utils/SkeletonUtils.js';
 import hookBytes from './hook.glb';
 import linkBytes from './link.glb';
 import {loadAsset} from './mascot.js';
-import {flipClip,flipTransform,quickHookTime,HOOK_START,HOOK_END,HOOK_SECONDS,FLIP_SECONDS} from './hook-flip.js';
+import {flipClip,flipTransform,quickHookTime,HOOK_START,HOOK_END,HOOK_SECONDS,FLIP_SECONDS,CARD_PULL_AT,CARD_SETTLED_AT} from './hook-flip.js';
 
 const clamp=(x,a=0,b=1)=>Math.max(a,Math.min(b,x));
 const ease=x=>{x=clamp(x);return x*x*(3-2*x)};
@@ -118,12 +118,9 @@ export function timeline(s,t,layout,rect,element,livePalm=null,phaseName='gestur
   shadow.position.set(ground.x,ground.y+2,-12);shadow.scale.set(bodySize*.61*(1-.22*leap),bodySize*.105*(1-.22*leap),1);shadow.material.opacity=.9*(1-.46*leap);
   palm.copy(handPoint(s))
  }
- const size=bodySize*.46;
- const hiddenOffset=-(rect.bottom+21);
- const pullP=ease(span(t,timing.pull,timing.settle));
- // Card and tip share the same displacement until disengagement.
- const nominal=t<timing.pull?hiddenOffset:t<timing.settle?mix(hiddenOffset,0,pullP)+6*Math.sin(Math.PI*ease(span(t,2.07,timing.settle))):0;
- element.style.transform='translate3d(0,'+nominal.toFixed(2)+'px,0)';
+ const reveal=ease(span(t,.84,1.10))*(1-ease(span(t,2.65,timing.stow)));
+ const size=bodySize*.46*reveal,side=mirror?-1:1;
+ // Follow the compositor's actual card edge, including slow frames.
  const cardOffset=element.getBoundingClientRect().bottom-rect.bottom;
  const attach=vec(anchorX,-(rect.bottom+cardOffset)+2,42);
  // The glass fractures only on physical contact, precisely at the same
@@ -132,25 +129,25 @@ export function timeline(s,t,layout,rect,element,livePalm=null,phaseName='gestur
 
  const angleHeld=t<1.17?mix(Math.PI,2*Math.PI-1.15,ease(span(t,.94,1.17))):mix(-1.15,-Math.PI/2,ease(span(t,1.17,timing.cast)));
  const rotation=angle=>{const q=new T.Quaternion().setFromAxisAngle(Z,mirror?-angle:angle);if(mirror)q.multiply(new T.Quaternion().setFromAxisAngle(Y,Math.PI));return q};
- const holdQ=rotation(t>=timing.recover?mix(-1.45,-Math.PI,ease(span(t,timing.recover,timing.stow))):angleHeld);
+ const holdQ=rotation(t>=timing.recover?mix(-Math.PI/2,-Math.PI,ease(span(t,timing.recover,timing.stow))):angleHeld);
  const hookQ=rotation(-Math.PI/2);
  const held=palm.clone().sub(grip.clone().multiplyScalar(size).applyQuaternion(holdQ));held.z+=3;
  const caught=attach.clone().sub(tip.clone().multiplyScalar(size).applyQuaternion(hookQ));
- hook.visible=phaseName==='gesture'&&t>=(live?.96:timing.draw)&&t<(live?2.82:timing.stow);
+ hook.visible=phaseName==='gesture'&&reveal>.001;
  let propPos=held,propQ=holdQ,slack=0;
- if(t<timing.cast){propPos.z+=mix(-38,7,ease(span(t,.93,1.17)));hook.scale.setScalar(size)}
+ if(t<timing.cast){propPos.z+=mix(-38,0,ease(span(t,.93,1.17)))}
  else if(t<timing.catch){
-  const u=ease(span(t,timing.cast,timing.catch));propPos=held.clone().lerp(caught,u).add(vec(-Math.sin(Math.PI*u)*20,Math.sin(Math.PI*u)*25,8*Math.sin(Math.PI*u)));propQ=holdQ.clone().slerp(hookQ,u);slack=1-u;
+  const u=ease(span(t,timing.cast,timing.catch));propPos=held.clone().lerp(caught,u).add(vec(-side*Math.sin(Math.PI*u)*20,Math.sin(Math.PI*u)*25,8*Math.sin(Math.PI*u)));propQ=holdQ.clone().slerp(hookQ,u);slack=mix(.85,.06,u);
  }else if(t<timing.release){
   propPos=caught;propQ=hookQ;slack=.06;
  }else if(t<timing.recover){
-  const u=ease(span(t,timing.release,timing.recover));propPos=caught.clone().lerp(held,u).add(vec(Math.sin(Math.PI*u)*16,-Math.sin(Math.PI*u)*24,0));propQ=hookQ.clone().slerp(holdQ,u);slack=.85*Math.sin(Math.PI*u);
+  const u=ease(span(t,timing.release,timing.recover));propPos=caught.clone().lerp(held,u).add(vec(side*Math.sin(Math.PI*u)*16,-Math.sin(Math.PI*u)*24,0));propQ=hookQ.clone().slerp(holdQ,u);slack=mix(.06,.85,u);
  }else{
-  propPos=held;propPos.z+=mix(7,-38,ease(span(t,timing.recover,timing.stow)));
+  propPos=held;propPos.z+=mix(0,-38,ease(span(t,timing.recover,timing.stow)));
  }
  hook.scale.setScalar(size);hook.quaternion.copy(propQ);hook.position.copy(propPos);
  socket.copy(propPos);
- if(hook.visible){const heldNow=t<timing.cast||t>=timing.recover;chainAlong(chain,socket,palm,Math.max(8,bodySize*.065),heldNow?.85:slack,t,heldNow)}else chain.count=0;
+ if(hook.visible&&reveal>.35){const heldNow=t<timing.cast||t>=timing.recover;chainAlong(chain,socket,palm,Math.max(8,bodySize*.065),heldNow?.85:slack,t,heldNow)}else chain.count=0;
  s.canvas.dataset.origin=live?'scene-actor':'overlay-actor';s.canvas.dataset.realTime=realTime.toFixed(3);s.canvas.dataset.phase=phaseName!=='gesture'?phaseName:t<timing.cast?'draw':t<timing.catch?'cast':t<timing.release?'pull':t<timing.recover?'release':'stow';
  s.canvas.dataset.time=t.toFixed(3);
  s.canvas.dataset.links=String(chain.count);
@@ -190,8 +187,9 @@ async function entrance({element,detail,getRect,playDefault,signal,onSettled}){
   if(homeRig)break;
   await new Promise(r=>setTimeout(r,35));
  }
+ if(signal.aborted||window.RitmMotion?.enabled()===false){homeRig?.end();releaseLater();element.style.visibility='';return}
  if(!homeRig){releaseLater();return fallback('Босс ещё не готов или вне экрана. Повторите тест.')}
-  if(signal.aborted){homeRig?.end();element.style.visibility='';return}
+ try{
  rect=getRect();const layout=poseAt(s,0,w,h,rect,homeRig);
  if(layout.bodySize<(homeRig?55:105)||h<rect.bottom+125){homeRig?.end();releaseLater();return fallback('Мало места для 3D-сцены. Увеличьте высоту окна.')}
  const chair=homeRig?.kind==='chair',prep=homeRig?Math.min(homeRig.prep,chair?1.15:.58):0,recover=homeRig?Math.min(homeRig.recover,chair?.95:.58):0,flipDuration=chair?0:FLIP_SECONDS,total=prep+HOOK_SECONDS+flipDuration+recover;
@@ -210,11 +208,12 @@ async function entrance({element,detail,getRect,playDefault,signal,onSettled}){
   function hidden(){if(document.hidden)finish()}
   function tick(now){
    if(signal.aborted||s.lost){if(s.lost)diagnosis('3D-сцена прервалась: потерян WebGL2-контекст.');finish();return}
+   try{
    if(!started){
     started=now;last=now;
     // The card itself is compositor-driven. Even if a 3D frame is slow,
     // the notification is readable on schedule instead of waiting for a flip.
-    const delay=prep+.61,settle=prep+.94,offset=-(rect.bottom+21);
+    const delay=prep+CARD_PULL_AT,settle=prep+CARD_SETTLED_AT,offset=-(rect.bottom+21);
     cardAnimation=element.animate([
      {transform:'translate3d(0,'+offset+'px,0)',offset:0},
      {transform:'translate3d(0,'+offset+'px,0)',offset:delay/settle,easing:'cubic-bezier(.42,0,.58,1)'},
@@ -223,7 +222,7 @@ async function entrance({element,detail,getRect,playDefault,signal,onSettled}){
     ],{duration:settle*1000,fill:'both'});
     cardAnimation.finished.then(()=>{if(!signal.aborted){markCrack(element,layout,rect);onSettled?.()}}).catch(()=>{});
    }
-   const wall=(now-started)/1000,flipStart=prep+HOOK_SECONDS;
+   const wall=(cardAnimation.playState==='finished'?now-started:(cardAnimation.currentTime??0))/1000,flipStart=prep+HOOK_SECONDS;
    let real,phaseName,u,t;
    if(wall<flipStart){real=wall;t=quickHookTime(clamp(real-prep,0,HOOK_SECONDS));phaseName=real<prep?'prepare':'gesture';u=phaseName==='prepare'?real/prep:0}
    else{
@@ -241,13 +240,19 @@ async function entrance({element,detail,getRect,playDefault,signal,onSettled}){
    }
    last=now;s.canvas.dataset.wallTime=wall.toFixed(3);
 
-   try{const livePalm=homeRig?.sample(phaseName,t,u);if(homeRig&&!livePalm){finish();return}timeline(s,t,layout,rect,element,livePalm,phaseName,real,u)}catch(e){console.warn('Hook animation interrupted',e);diagnosis('3D-сцена прервалась. Повторите тест.');finish();return}
-   if(real>=total||wall>12){finish();return}
+   const livePalm=homeRig?.sample(phaseName,t,u);if(homeRig&&!livePalm){finish();return}timeline(s,t,layout,rect,element,livePalm,phaseName,real,u);
+   if(real>=total||now-started>12000){finish();return}
+   }catch(e){console.warn('Hook animation interrupted',e);diagnosis('3D-сцена прервалась. Повторите тест.');finish();return}
    raf=requestAnimationFrame(tick);
   }
   signal.addEventListener('abort',finish,{once:true});window.addEventListener('resize',finish,{once:true});document.addEventListener('ritm:motion',mode);document.addEventListener('visibilitychange',hidden);
   raf=requestAnimationFrame(tick);
  });
+ }catch(error){
+  s.canvas.remove();homeRig.end();releaseLater();delete document.documentElement.dataset.hookNotice;
+  element.style.transform='';console.warn('Hook setup failed',error);
+  return fallback('Не удалось запустить хук.')
+ }
 }
 export function setupHookNotices(){
  if(!window.RitmNotifications||new URLSearchParams(location.search).get('render')==='cpu')return;

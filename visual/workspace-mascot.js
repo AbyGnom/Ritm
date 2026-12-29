@@ -116,10 +116,19 @@ export function createWorkspaceMascot(){
  let renderer=null,ctx=null;
  try{if(new URLSearchParams(location.search).get('render')!=='cpu'){renderer=new T.WebGLRenderer({canvas,alpha:true,antialias:true,powerPreference:'high-performance'});renderer.setClearColor(0,0);renderer.outputColorSpace=T.SRGBColorSpace;renderer.toneMapping=T.ACESFilmicToneMapping;renderer.toneMappingExposure=.98;renderer.setPixelRatio(Math.min(1.3,devicePixelRatio||1))}}catch{}
  if(!renderer){const replacement=canvas.cloneNode();canvas.replaceWith(replacement);canvas=replacement;ctx=canvas.getContext('2d')}
- let furniture=null,campScene=null,campClock=0,propStart=null,headRest=null,campLip=null,bleed=0,bleedX=0;
+ let furniture=null,campScene=null,sceneClock=0,campClock=0,propStart=null,headRest=null,campLip=null,bleed=0,bleedX=0;
  const room=mode==='campfire-room',camp=(mode==='campfire'||room)&&!!renderer,rest=(mode==='lounge'||camp)&&!!renderer,scaleFor=(hh,hw)=>Math.min(hh*(camp?1.12:rest?1.00:1.30),hw*(room?.49:camp?.70:rest?.65:1.55),camp?2.45:2.72);
  if(camp){camera.position.y=room?.85:-.28;camera.lookAt(0,-.28,0)}
- const options={hookChair:rest,kind:rest?'seat':'stand',pose:rest?'Sit':'Idle',pool:rest?['Sit']:mode==='social'?['Wave','Sway','ScratchHead']:['RubBelly','Sway','ScratchHead'],scale:scaleFor,
+ const options={hookChair:rest,kind:rest?'seat':'stand',pose:rest?'Sit':'Idle',scale:scaleFor,
+  get pool(){
+   if(rest)return ['Sit'];
+   switch(document.body.dataset.view){
+    case 'account':case 'guest':return ['Wave','Sway','LookAround'];
+    case 'receipt':return ['Celebrate','Wave','Sway'];
+    case 'create':case 'notifications':return ['LookAround','ScratchHead','Sway'];
+    default:return ['RubBelly','Sway','ScratchHead']
+   }
+  },
   station:s=>rest?{kind:'seat',x:CHAIR_X*s,y:CHAIR_SUPPORT*s,z:CHAIR_Z*s}:{kind:'stand',x:0,y:-.50*s,z:0},
   restTransform(actor){if(rest)actor.rotation.set(0,CHAIR_YAW,0,'YXZ')},
   decorate(model,actor){if(rest){props=makeProps(model,actor,camp)}},
@@ -182,7 +191,7 @@ export function createWorkspaceMascot(){
      const elbow=bone('forearmR');if(elbow&&right){host.dataset.campArmClearance=armClearance(actor.worldToLocal(elbow.getWorldPosition(v())),actor.worldToLocal(wrist.clone())).toFixed(5)}
      return {p:v(),pq:new T.Quaternion(),c:cup,cq:q}
     }
-    const shift=.009*Math.sin(t*1.3);
+    const shift=enabled()?.009*Math.sin(sceneClock*1.3):0;
     const left=solveArm(model,actor,'L',v(.19,.31+shift,.20)),right=solveArm(model,actor,'R',v(-.21,.235-shift,.17));
     actor.updateMatrixWorld(true);
     const forward=v(0,0,1).applyQuaternion(actor.quaternion),bodyUp=v(0,1,0).applyQuaternion(actor.quaternion);
@@ -201,7 +210,8 @@ export function createWorkspaceMascot(){
    }
    if(!hook){
     propStart=null;
-    const head=bone('head');if(head){headRest ||= head.quaternion.clone();head.quaternion.copy(headRest);head.updateMatrixWorld(true)}const h=held();if(head&&!camp){const forward=v(0,0,1).applyQuaternion(actor.quaternion),up=v(0,1,0).applyQuaternion(actor.quaternion);const eye=head.getWorldPosition(v()).addScaledVector(up,.13*scale).addScaledVector(forward,.09*scale);const gaze=h.p.clone().sub(eye).normalize().lerp(v(0,.08,1).normalize(),.64).normalize();const delta=new T.Quaternion().setFromUnitVectors(forward,gaze),world=delta.multiply(head.getWorldQuaternion(new T.Quaternion()));head.quaternion.copy(head.parent.getWorldQuaternion(new T.Quaternion()).invert().multiply(world));head.updateMatrixWorld(true);host.dataset.mascotHeadQuat=head.quaternion.toArray().map(n=>n.toFixed(7)).join(',')}phone.position.copy(h.p);coconut.position.copy(h.c);phone.quaternion.copy(h.pq);coconut.quaternion.copy(h.cq);
+    const head=bone('head');if(head){headRest ||= head.quaternion.clone();head.quaternion.copy(headRest);head.updateMatrixWorld(true)}const h=held();if(head&&!camp){const forward=v(0,0,1).applyQuaternion(actor.quaternion),up=v(0,1,0).applyQuaternion(actor.quaternion);const eye=head.getWorldPosition(v()).addScaledVector(up,.13*scale).addScaledVector(forward,.09*scale);const glance=state==='SitWave'?Math.sin(Math.PI*Math.min(1,t/1.8))**2:0;
+    const gaze=h.p.clone().sub(eye).normalize().lerp(v(0,.08,1).normalize(),.64+.32*glance+(enabled()?.025*Math.sin(sceneClock*1.6):0)).normalize();const delta=new T.Quaternion().setFromUnitVectors(forward,gaze),world=delta.multiply(head.getWorldQuaternion(new T.Quaternion()));head.quaternion.copy(head.parent.getWorldQuaternion(new T.Quaternion()).invert().multiply(world));head.updateMatrixWorld(true);host.dataset.mascotHeadQuat=head.quaternion.toArray().map(n=>n.toFixed(7)).join(',')}phone.position.copy(h.p);coconut.position.copy(h.c);phone.quaternion.copy(h.pq);coconut.quaternion.copy(h.cq);
    }else{
     if(!propStart){
      host.dataset.leftArmMin='1';host.dataset.rightArmMin='1';const record=(obj,side)=>{const hand=bone('hand'+side),wrist=hand.getWorldPosition(v());return {p:obj.position.clone(),q:obj.quaternion.clone(),offset:obj.position.clone().sub(wrist),handQ:hand.getWorldQuaternion(new T.Quaternion())}};
@@ -239,7 +249,7 @@ export function createWorkspaceMascot(){
  const owner=host;
  const mascot=createMascot(scene,camera,owner,renderer?'webgl-workspace':'software',()=>0,new Float32Array(3),new Float32Array(1),new Float32Array(1),options);
  function enabled(){return window.RitmMotion?.enabled()!==false&&document.documentElement.dataset.uiMotion!=='reduced'}
- function draw(){if(renderer){campScene?.update(performance.now()/1000,enabled());if(room&&campScene)host.dataset.avatarLoaded=String(campScene.occupants.filter(o=>o?.avatar?.ready).length);if(campScene?.pudge?.ready){host.dataset.pudgeSit=campScene.pudge.seatProgress.toFixed(3);host.dataset.pudgeHeadQuat=campScene.pudge.headQuat.map(n=>n.toFixed(7)).join(',')}renderer.render(scene,camera)}else if(ctx){ctx.clearRect(0,0,w,h);mascot.renderCPU(ctx,w,h)}mascot.box(w+2*bleedX,h+bleed)}
+ function draw(){if(renderer){campScene?.update(sceneClock,enabled());if(room&&campScene)host.dataset.avatarLoaded=String(campScene.occupants.filter(o=>o?.avatar?.ready).length);if(campScene?.pudge?.ready){host.dataset.pudgeSit=campScene.pudge.seatProgress.toFixed(3);host.dataset.pudgeHeadQuat=campScene.pudge.headQuat.map(n=>n.toFixed(7)).join(',')}renderer.render(scene,camera)}else if(ctx){ctx.clearRect(0,0,w,h);mascot.renderCPU(ctx,w,h)}mascot.box(w+2*bleedX,h+bleed)}
  function request(){if(!dead&&!hookDriving&&visible&&!document.hidden&&!raf)raf=requestAnimationFrame(tick)}
  function fit(){
   w=Math.max(1,button.clientWidth);h=Math.max(1,button.clientHeight);bleed=renderer?Math.min(96,Math.round(h*.38)):0;const r=button.getBoundingClientRect();bleedX=renderer&&rest?Math.max(0,Math.min(32,r.left-3,innerWidth-r.right-3)):0;canvas.style.left=-bleedX+'px';canvas.style.top=-bleed+'px';canvas.style.width=(w+2*bleedX)+'px';canvas.style.height=(h+bleed)+'px';camera.setViewOffset(w,h,-bleedX,-bleed,w+2*bleedX,h+bleed);camera.updateMatrixWorld(true);
@@ -249,7 +259,7 @@ export function createWorkspaceMascot(){
   if(furniture){const hh=Math.tan(camera.fov*Math.PI/360)*camera.position.z;furniture.scale.setScalar(scaleFor(hh,hh*camera.aspect))}
   stamp=0;mascot.update(0,0,0,enabled(),w<220);draw();positionInvites();request()
  }
- function tick(now){raf=0;if(dead||!visible||document.hidden||hookDriving)return;host.dataset.workspaceFrames=String((Number(host.dataset.workspaceFrames)||0)+1);const dt=stamp?Math.min(.08,(now-stamp)/1000):0;stamp=now;if(camp&&enabled())campClock+=dt;mascot.update(0,0,dt,enabled(),w<220);draw();if(enabled())request()}
+ function tick(now){raf=0;if(dead||!visible||document.hidden||hookDriving)return;host.dataset.workspaceFrames=String((Number(host.dataset.workspaceFrames)||0)+1);const dt=stamp?Math.min(.08,(now-stamp)/1000):0;stamp=now;if(enabled()){sceneClock+=dt;if(camp)campClock+=dt}mascot.update(0,0,dt,enabled(),w<220);draw();if(enabled())request()}
  function greet(){if(camp){if(enabled()&&!hookDriving&&sipAmount(campClock)<.01){campClock=Math.floor(campClock/8)*8+1.6;request()}return}if(mascot.click(enabled()))request()}
  function motion(){stamp=0;if(camp&&!enabled())campClock=0;request()}
  function ready(){fit()}
@@ -270,9 +280,13 @@ export function createWorkspaceMascot(){
   function metrics(){const a=token.anchorWorld(),p=screen(a),top=screen(a.clone().add(v(0,token.bodyScale(),0)));return {x:p.x,feet:p.y,bodySize:Math.abs(p.y-top.y)}}
   const initial=metrics(),r=canvas.getBoundingClientRect();
   if(initial.x<15||initial.x>innerWidth-15||initial.feet<60||initial.feet>innerHeight-8||initial.bodySize<55){token.end();return null}
-  hookDriving=true;cancelAnimationFrame(raf);raf=0;const top=r.top,left=r.left;
+  hookDriving=true;cancelAnimationFrame(raf);raf=0;const top=r.top,left=r.left;let hookStamp=performance.now();
   return {prep:token.prep,recover:token.recover,kind:token.kind,metrics,sample(phase,t,u){
    const b=canvas.getBoundingClientRect();if(dead||!token.valid()||Math.abs(b.top-top)>25||Math.abs(b.left-left)>25)return null;
+   // Keep the fire and companions moving while the main mixer is paused.
+   const now=performance.now();
+   if(enabled())sceneClock+=Math.min(.08,(now-hookStamp)/1000);
+   hookStamp=now;
    token.sample(phase,t,u);draw();return screen(token.palmWorld())
   },end(){token.end();hookDriving=false;stamp=0;request()}}
  }

@@ -10,12 +10,14 @@ function load(){
 // The supplied single-mesh model was projected from the provided reference,
 // reduced, and rebound to 16 joints. No remote asset or texture is needed.
 export function createPudgeAvatar(parent,onReady){
- const root=new T.Group();root.scale.setScalar(1.09);parent.add(root);let model,bones={},start=0,dead=false,seatProgress=0;
+ const root=new T.Group();root.scale.setScalar(1.09);parent.add(root);let model,bones={},start=null,dead=false,seatProgress=0;
  const pose=(t,motion)=>{
+  if(!model)return;
+  start??=t;
+  if(!motion)start=t-1.15;
   const progress=motion?smooth((t-start)/1.15):1;seatProgress=progress;
   const idle=motion?Math.max(0,t-start-1.15):0,breath=Math.sin(idle*1.6),settle=Math.sin(Math.PI*progress);
   root.rotation.set(0,-.70,0);root.position.set(.80,-.69-.077*progress,.35-.145*progress);
-  if(!model)return;
   // Each leg follows its own stance. The source mesh has asymmetrical feet.
   bones.ThighR.rotation.set(-1.16*progress,0,.03*progress);
   bones.ShinR.rotation.set(1.16*progress,0,0);
@@ -39,7 +41,7 @@ export function createPudgeAvatar(parent,onReady){
   root.updateMatrixWorld(true)
  };
  load().then(g=>{
-  if(dead)return;model=clone(g.scene);root.add(model);model.traverse(o=>{if(o.isMesh){o.geometry=o.geometry.clone();o.material=o.material.clone();o.material.roughness=.91;o.material.side=T.DoubleSide;o.material.envMapIntensity=.18;o.frustumCulled=false}if(o.isBone)bones[o.name]=o});start=performance.now()/1000;onReady?.()
+  if(dead)return;model=clone(g.scene);root.add(model);model.traverse(o=>{if(o.isMesh){o.geometry=o.geometry.clone();o.material=o.material.clone();o.material.roughness=.91;o.material.side=T.DoubleSide;o.material.envMapIntensity=.18;o.frustumCulled=false}if(o.isBone)bones[o.name]=o});onReady?.()
  }).catch(()=>{root.userData.failed=true;onReady?.()});
  return {root,update(t,motion){pose(t,motion)},destroy(){dead=true;model?.traverse(o=>{if(o.isMesh){o.geometry?.dispose();o.material?.dispose()}});root.removeFromParent()},get ready(){return !!model},get seatProgress(){return seatProgress},get headQuat(){return bones.Head?.quaternion.toArray()||[0,0,0,1]}}
 }

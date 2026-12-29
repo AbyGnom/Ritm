@@ -3,7 +3,7 @@
  * original mesh exported by model/build_blender.py (not a picture or video).
  */
 import * as T from 'three';
-import {animate} from 'motion/mini';
+import {cameraShift} from './locomotion.js';
 import data from './blender-mesh.json';
 import raw from './blender-mesh.bin';
 import {createMascot} from './mascot.js';
@@ -230,8 +230,7 @@ function setup(){
   const z=mobile?9.35:Math.max(7.55,Math.min(9.62,15.65/(Math.tan(21*Math.PI/180)*aspect)));
   const vertical=mobile?-1.12:-1.22;
   // Mobile camera gives the actor room instead of cropping the first pose.
-  const offsets=[-1.6,.65,1.8,.75],j=Math.floor(current),k=Math.min(3,j+1);
-  const a=current-j;const shift=mobile?lerp(offsets[j],offsets[k],a*a*(3-2*a)):0;
+  const shift=cameraShift(current,mobile);
   camera.position.set(dist+shift+mouseX*.22,vertical+.72+mouseY*.14,z);
   camera.lookAt(dist+shift,vertical,0);
   camera.rotation.z=mouseX*.006;
@@ -379,7 +378,7 @@ function setup(){
  for(const go of rail)go.addEventListener('click',jumpClick);window.addEventListener('keydown',keyNavigate);window.addEventListener('resize',fit,{passive:true});window.visualViewport?.addEventListener('resize',fit,{passive:true});track.addEventListener('focusin',focusChapter);story.addEventListener('wheel',horizontalWheel,{passive:false});
  function contextLost(e){e.preventDefault();if(dead||driver.kind.startsWith('software'))return;const replacement=canvas.cloneNode(false);canvas.replaceWith(replacement);canvas=replacement;driver.dispose();driver=rendererCPU(canvas);backupCtx?.clearRect(0,0,w,h);mascot.contextLost();story.dataset.renderer=driver.kind;fit()}
  canvas.addEventListener('webglcontextlost',contextLost);
- if(isMotion())try{animate(contents[0],{opacity:[.4,1],transform:['translateX(12px)','translateX(0px)']},{duration:.8,ease:'easeOut'})}catch{}
+
  // The hook controls the same scene during its performance. Draw the body
  // and project the actual palm in the same frame so the chain cannot lag.
  function beginHook(){

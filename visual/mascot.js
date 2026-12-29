@@ -1,13 +1,20 @@
 import * as T from 'three';
-import {createLocomotion} from './locomotion.js';
+import {createLocomotion,WALK_DURATION,cameraShift} from './locomotion.js';
 import {chairRoot,standAnchor,PREP_SECONDS,RETURN_SECONDS,PLACE_END,RETURN_SEATED} from './lounge-motion.js';
 import {flipClip,flipTransform,HOOK_START,HOOK_END} from './hook-flip.js';
 import {GLTFLoader} from 'three/addons/loaders/GLTFLoader.js';
 const assets=window.RitmMascotAssets;
 const sprites=assets?.sprites||{};
 // The same rig, poses and durations supply both WebGL and offline Canvas2D.
-const durations={Idle:3.2,Walk:1.067,Sit:3.2,SitDown:.9,StandUp:.9,SitWave:1.8,SitBelly:2.2,Lean:3.2,LeanIn:.65,LeanOut:.65,LeanWave:1.8,Wave:1.6,Jump:1.1,LookAround:3,Sway:3.2,ScratchHead:2.1,RubBelly:2.2,Celebrate:2.2};
-const WALK_SECONDS=32/30;
+const durations={Idle:3.2,Walk:WALK_DURATION,Sit:3.2,SitDown:.9,StandUp:.9,SitWave:1.8,SitBelly:2.2,Lean:3.2,LeanIn:.65,LeanOut:.65,LeanWave:1.8,Wave:1.6,Jump:1.1,LookAround:3,Sway:3.2,ScratchHead:2.1,RubBelly:2.2,Celebrate:2.2};
+// Frame zero duplicates the first contact. Align both renderers and IK
+// with the 32 moving intervals without changing the shared source asset.
+function strideClip(clip){
+ const walk=clip.clone();
+ for(const track of walk.tracks)track.shift(-1/30);
+ walk.duration=WALK_DURATION;
+ return walk
+}
 const oneShot=new Set(['Wave','Jump','LookAround','ScratchHead','RubBelly','SitDown','StandUp','SitWave','SitBelly','LeanIn','LeanOut','LeanWave','Celebrate']);
 const idleCycle=['LookAround','RubBelly','Sway','ScratchHead','Idle'];
 const smooth=x=>x*x*(3-2*x),lerp=(a,b,t)=>a+(b-a)*t,clamp=(n,a,b)=>Math.max(a,Math.min(b,n));
@@ -55,18 +62,20 @@ export function createMascot(scene,camera,story,kind,lookup,centers,dxs,dzs,opti
  const leanActions=new Set(['Lean','LeanWave']);
  const typeFor=i=>options.kind||(i===0||i===2?'seat':i===1?'lean':'stand');
  const poseFor=i=>options.pose||(i===0||i===2?'Sit':i===1?'Lean':'Idle');
+ let mobileLane=false;
+ const origin=p=>13.8*p+cameraShift(p,mobileLane);
  function station(i,s){if(options.station)return options.station(s);
   if(i===1){
    const j=lookup(13.78),o=j*3,crest=centers[o],top=centers[o+1]+.183;
    // The R wrist is at x=-.301 and the palm at x=-.353, y=.625 in model units.
-   return {x:crest+.353*s-13.8,y:top-.625*s,z:centers[o+2]-.023*s,kind:'lean',crest}
+   return {x:crest+.353*s-origin(i),y:top-.625*s,z:centers[o+2]-.023*s,kind:'lean',crest}
   }
   const stationX=[-3.60,0,30.70,43.18][i],j=lookup(stationX),o=j*3;
-  return {x:centers[o]-13.8*i,y:centers[o+1]+.183,z:centers[o+2]+.025,kind:typeFor(i)}
+  return {x:centers[o]-origin(i),y:centers[o+1]+.183,z:centers[o+2]+.025,kind:typeFor(i)}
  }
  if(usingGPU){story.dataset.mascotRenderer='loading-rig';loadAsset().then(result=>{
   if(dead)return;model=clone(result.scene);actor.add(model);model.traverse(o=>{if(o.isMesh){o.frustumCulled=false;o.material=o.material.clone();o.material.envMapIntensity=.18;o.material.roughness=Math.max(.92,o.material.roughness);if("specularIntensity" in o.material)o.material.specularIntensity=.32;o.material.onBeforeCompile=shader=>{shader.fragmentShader=shader.fragmentShader.replace("#include <lights_fragment_end>","#include <lights_fragment_end>\nreflectedLight.directDiffuse *= 0.73; reflectedLight.indirectDiffuse *= 0.65; reflectedLight.directSpecular *= 0.42; reflectedLight.indirectSpecular *= 0.38; reflectedLight.directDiffuse *= mix(0.78,1.04,smoothstep(-0.65,0.65,normal.y));")};o.material.customProgramCacheKey=()=> "ritm-mascot-soft-light-v094"}});
-  mixer=new T.AnimationMixer(model);for(const clip of result.animations)actions[clip.name]=mixer.clipAction(clip);actions[flipClip.name]=mixer.clipAction(flipClip);
+  mixer=new T.AnimationMixer(model);for(const clip of result.animations)actions[clip.name]=mixer.clipAction(clip.name==='Walk'?strideClip(clip):clip);actions[flipClip.name]=mixer.clipAction(flipClip);
   const bones={};model.traverse(o=>{if(o.isBone)bones[o.name.replace(/[^a-zA-Z]/g,'')]=o});
   joints=['L','R'].map(s=>[bones['thigh'+s],bones['shin'+s],bones['foot'+s]]);
   options.decorate?.(model,actor);ready=true;playGPU(current,elapsed,0);story.dataset.mascotRenderer='webgl-rig';story.dataset.mascotBones='54';story.dispatchEvent(new Event('ritm:mascot-ready'));
@@ -98,7 +107,7 @@ export function createMascot(scene,camera,story,kind,lookup,centers,dxs,dzs,opti
  }
  function startGesture(name){extra=name;extraUntil=now+durations[name]+.08;play(name)}
  function targetChapter(target,from){
-  const n=Math.round(target);if(Math.abs(target-from)<.035)return from;
+  const n=Math.round(target);if(Math.abs(target-from)<.08)return from;
   return clamp(n===from?(target>from?from+1:from-1):n,0,3)
  }
  function makeRoute(to,fromX,fromY,fromZ){
@@ -109,7 +118,7 @@ export function createMascot(scene,camera,story,kind,lookup,centers,dxs,dzs,opti
  // The support is now entirely virtual: a shallow continuous rise, plus a
  // soft contact shadow. No floating slabs or footrest are drawn.
  function routeFloor(r,t){return lerp(r.fromY,r.endY,smooth(t))+.15*Math.sin(Math.PI*t)**2}
- function routeDepth(r,t){return lerp(r.fromZ,r.endZ,t)+1.08*smooth(clamp(t/.18,0,1))*smooth(clamp((1-t)/.18,0,1))}
+ function routeDepth(r,t){return lerp(r.fromZ,r.endZ,smooth(t))+Math.min(1.08,Math.abs(r.endX-r.fromX)*.38)*Math.sin(Math.PI*t)**2}
  function aimBone(bone,from,to){
   if(from.lengthSq()<1e-8||to.lengthSq()<1e-8)return;
   const delta=new T.Quaternion().setFromUnitVectors(from.normalize(),to.normalize());
@@ -121,7 +130,7 @@ export function createMascot(scene,camera,story,kind,lookup,centers,dxs,dzs,opti
  function plantFeet(progress){
   if(!joints||!route||current!=='Walk'||!actions.Walk||fade<.20)return;
   actor.updateMatrixWorld(true);
-  const phase=(actions.Walk.time/WALK_SECONDS)%1,base=progress*13.8;
+  const phase=(actions.Walk.time/WALK_DURATION)%1,base=origin(progress);
   let maxCorrection=0;
   for(let n=0;n<joints.length;n++){
    const [upper,lower,ankle]=joints[n];if(!upper||!lower||!ankle)continue;
@@ -167,8 +176,11 @@ export function createMascot(scene,camera,story,kind,lookup,centers,dxs,dzs,opti
   dt=clamp(dt,0,.1);now+=dt;
   const halfH=Math.tan(camera.fov*Math.PI/360)*camera.position.z,halfW=halfH*camera.aspect;
   scale=options.scale?options.scale(halfH,halfW):Math.min(mobile?2.30:2.72,halfH*1.04,halfW*.80);
-  const near=clamp(Math.round(progress),0,3),at=station(near,scale),onStation=Math.abs(progress-near)<.045&&Math.abs(target-progress)<.045;
-  if(first){first=false;chapter=near;x=at.x;supportY=at.y;supportZ=at.z;finishAt(near,true)}
+  const compact=!!mobile&&!options.station;
+  const resized=compact!==mobileLane;
+  mobileLane=compact;
+  const near=clamp(Math.round(progress),0,3),at=station(near,scale),onStation=Math.abs(target-near)<.08&&Math.abs(target-progress)<.015;
+  if(first||resized){locomotion.tick(progress,halfW,scale,0,false,at.x);first=false;chapter=near;x=at.x;supportY=at.y;supportZ=at.z;finishAt(near,true)}
   if(!on){
    chapter=near;poseKind=at.kind;phase='station';route=null;extra='';pending='';extraUntil=0;settled=0;
    if(lastOn||current!==poseFor(near))play(poseFor(near),true);
@@ -178,14 +190,14 @@ export function createMascot(scene,camera,story,kind,lookup,centers,dxs,dzs,opti
    const dest=targetChapter(target,chapter);
    if(phase==='station'&&dest!==chapter)depart(dest);
    else if(phase==='arrive'&&elapsed>=durations[current]-.018){phase='station';play(poseFor(chapter));lastInput=now;if(dest!==chapter)depart(dest)}
+   if(phase==='depart'&&elapsed>=durations[current]-.018){phase='travel';poseKind='stand'}
    if(route&&phase==='travel'&&dest!==route.to&&dest!==chapter){
     route=makeRoute(dest,x,supportY,supportZ);settled=0
    }else if(route&&phase==='travel'&&dest===chapter&&route.to!==chapter&&Math.abs(target-chapter)<.08){
     route=makeRoute(chapter,x,supportY,supportZ);settled=0
    }
-   if(phase==='depart'&&elapsed>=durations[current]-.018){phase='travel';poseKind='stand';play('Walk')}
    const hold=phase==='depart',goal=route?(hold?route.fromX:route.endX):station(chapter,scale).x;
-   const m=locomotion.tick(progress,halfW,scale,dt,true,goal);x=m.x;lastRate=m.rate;
+   const m=locomotion.tick(progress,halfW,scale,dt,true,goal);x=m.x;if(m.walking)lastRate=m.rate;
    if(route){
     const t=param(route,x);
     supportY=hold?route.fromY:routeFloor(route,t);supportZ=hold?route.fromZ:routeDepth(route,t);
@@ -205,8 +217,7 @@ export function createMascot(scene,camera,story,kind,lookup,centers,dxs,dzs,opti
      }
     }
    }
-   if(current==='Walk'&&m.walking)actor.rotation.y=lerp(actor.rotation.y,m.yaw,1-Math.exp(-dt/.13));
-   else actor.rotation.y=lerp(actor.rotation.y,0,1-Math.exp(-dt/.13));
+   actor.rotation.y=m.yaw;
    elapsed+=dt*(current==='Walk'?m.rate:1);prevElapsed+=dt*(prev==='Walk'?prevRate:1);fade=Math.min(1,fade+dt/.22);
   }
   // An authored Sit clip lowers the pelvis; the additional 4.5 cm/model
@@ -217,7 +228,7 @@ export function createMascot(scene,camera,story,kind,lookup,centers,dxs,dzs,opti
    seat=lerp(old,seat,smooth(fade))
   }
   lastOn=on;advanceGPU(dt,on);
-  const actorBase=on?progress:near;actor.scale.setScalar(scale);actor.position.set(actorBase*13.8+x,supportY-.045*scale*seat,supportZ);
+  const actorBase=on?progress:near;actor.scale.setScalar(scale);actor.position.set(origin(actorBase)+x,supportY-.045*scale*seat,supportZ);
   if(usingGPU&&ready){plantFeet(progress);options.restTransform?.(actor,scale);options.poseProps?.(model,actor,current,elapsed,false)}
   floor.set(actor.position.x,supportY,supportZ);
   const jump=current==='Jump'?Math.sin(clamp((elapsed/durations.Jump-.24)/.52,0,1)*Math.PI):0;
@@ -274,7 +285,7 @@ export function createMascot(scene,camera,story,kind,lookup,centers,dxs,dzs,opti
   if(live.some(b=>!sampled.has(b.name)))return null;
   const sampleMixer=new T.AnimationMixer(reference),sampleActions=new Map();
   const snapshot=()=>live.map(b=>({p:b.position.clone(),q:b.quaternion.clone(),s:b.scale.clone()}));
-  const initial=snapshot(),initialPosition=actor.position.clone(),initialRotation=actor.quaternion.clone(),initialYaw=actor.rotation.y,initialForeground=foreground,initialShadow=shadowMat.opacity,initialShadowScale=shadow.scale.clone(),initialShadowPosition=shadow.position.clone();const chair=!!options.hookChair,ground=chair?standAnchor(scale):initialPosition.clone().setY(supportY);
+  const initial=snapshot(),initialPosition=actor.position.clone(),initialRotation=actor.quaternion.clone(),initialYaw=actor.rotation.y,initialForeground=foreground,initialShadowVisible=shadow.visible,initialShadow=shadowMat.opacity,initialShadowScale=shadow.scale.clone(),initialShadowPosition=shadow.position.clone();const chair=!!options.hookChair,ground=chair?standAnchor(scale):initialPosition.clone().setY(supportY);
   const initialKind=poseKind==='seat'&&(seatActions.has(current)||current==='SitDown'||current==='StandUp')?'seat':poseKind==='lean'?'lean':'stand';
   const upName=initialKind==='seat'?'StandUp':initialKind==='lean'?'LeanOut':null;
   const downName=initialKind==='seat'?'SitDown':initialKind==='lean'?'LeanIn':null;
@@ -325,7 +336,7 @@ export function createMascot(scene,camera,story,kind,lookup,centers,dxs,dzs,opti
    anchorWorld(){return chair?ground.clone():initialPosition.clone().setY(supportY)},
    bodyScale(){return scale},
    valid(){return !closed&&!dead&&usingGPU&&ready&&hookSession===session},
-   end(){if(closed)return;closed=true;sampleMixer.stopAllAction();apply(initial);actor.position.copy(initialPosition);actor.quaternion.copy(initialRotation);foreground=initialForeground;shadowMat.opacity=initialShadow;shadow.scale.copy(initialShadowScale);shadow.position.copy(initialShadowPosition);model.traverse(o=>{if(o.isMesh)o.layers.set(foreground?1:0)});shadow.layers.set(foreground?1:0);actor.updateMatrixWorld(true);hookSession=null;options.poseProps?.(model,actor,current,elapsed,false);delete story.dataset.mascotChairPhase;delete story.dataset.mascotChairProgress;delete story.dataset.mascotHookPhase;delete story.dataset.mascotHookWorldX;delete story.dataset.mascotHookWorldZ;lastInput=now}
+   end(){if(closed)return;closed=true;sampleMixer.stopAllAction();apply(initial);actor.position.copy(initialPosition);actor.quaternion.copy(initialRotation);foreground=initialForeground;story.dataset.mascotState=current;shadow.visible=initialShadowVisible;shadowMat.opacity=initialShadow;shadow.scale.copy(initialShadowScale);shadow.position.copy(initialShadowPosition);model.traverse(o=>{if(o.isMesh)o.layers.set(foreground?1:0)});shadow.layers.set(foreground?1:0);actor.updateMatrixWorld(true);hookSession=null;options.poseProps?.(model,actor,current,elapsed,false);delete story.dataset.mascotChairPhase;delete story.dataset.mascotChairProgress;delete story.dataset.mascotHookPhase;delete story.dataset.mascotHookWorldX;delete story.dataset.mascotHookWorldZ;lastInput=now}
   };
   hookSession=session;return session;
  }

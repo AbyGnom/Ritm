@@ -76,5 +76,15 @@ assert(['Lean','LeanWave'].includes(story.dataset.mascotState));
 actor.update(0,0,1/fps,false,false);state('Sit');assert.equal(story.dataset.mascotPhase,'station');
 for(const n of ['Sit','SitWave','StandUp','Walk','LeanIn','Lean','LeanOut','SitDown','Celebrate'])assert(states.has(n),n);
 assert(phases.has('travel')&&phases.has('depart')&&phases.has('arrive'));
+// Interrupt a stride, restore the exact bone pose, then finish the route.
+run(1,90);state('Walk');verifyHook();run(1,420);state('Lean','LeanWave');
+const {cameraShift}=await import('../visual/locomotion.js');
+actor.update(0,0,1/fps,false,true);
+const lane=body.position.x-cameraShift(0,true);
+for(let i=0;i<25;i++){
+ const p=i/24;
+ actor.update(p,1,1/fps,true,true);
+ assert(Math.abs(body.position.x-13.8*p-cameraShift(p,true)-lane)<1e-5,'mobile stand-up stays in frame');
+}
 actor.destroy();assert.equal(scene.children.length,0);
 console.log('PASS',frames,'frames: real GLB/54-bone mixer, four contact stations, authored transitions, reactions, rapid reversal, static mode (no GPU pixels)');

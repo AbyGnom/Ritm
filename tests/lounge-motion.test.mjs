@@ -1,3 +1,4 @@
+import {quickHookTime,HOOK_SECONDS,HOOK_START,HOOK_END,CARD_PULL_AT,CARD_SETTLED_AT} from '../visual/hook-flip.js';
 import assert from 'node:assert/strict';
 import * as T from 'three';
 import {CHAIR_X,CHAIR_SUPPORT,CHAIR_Z,TABLE_X,TABLE_Z,TABLE_TOP,GROUND_Y,PREP_SECONDS,RETURN_SECONDS,PLACE_END,RETURN_SEATED,chairRoot,standAnchor,tableTargets,setDownProgress,pickupProgress} from '../visual/lounge-motion.js';
@@ -22,3 +23,8 @@ for(const scale of [1.4,2.1,2.72]){
 }
 assert(PREP_SECONDS<1.2&&RETURN_SECONDS<1);
 console.log('PASS chair: stable seat, smooth lean and planted standing anchor, both items on tabletop, no discontinuity between phases');
+
+for(const [time,pose] of [[0,HOOK_START],[.34,1.41],[.57,1.69],[CARD_PULL_AT,1.76],[CARD_SETTLED_AT,2.24],[HOOK_SECONDS,HOOK_END]]){
+ assert(Math.abs(quickHookTime(time)-pose)<1e-6);
+}
+for(let i=1;i<=1480;i++)assert(quickHookTime(i/1000)>=quickHookTime((i-1)/1000));

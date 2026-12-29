@@ -624,7 +624,7 @@ app.addEventListener('click',async e=>{
  case 'rotate-server-invite':{if(!m||!window.confirm('Старая ссылка перестанет работать. Отклонённые запросы смогут быть отправлены заново. Обновить приглашение?'))break;el.disabled=true;busy++;try{await B.rotate(m.id,el.dataset.participant);await loadWorkspace();render();successToast('Ссылка обновлена')}finally{busy--;el.disabled=false}break}
  case 'copy-server-invite':{const i=Number(el.dataset.linkIndex),link=m?.invites?.[i];if(link)await copy(fullUrl('#guest/'+link.token),document.querySelector('#guest-link-'+i));break}
  case 'hook-preview':{const previous=document.querySelector('.ritm-notice[data-event="hook.preview"]');if(previous)await window.RitmNotifications.dismiss(previous.dataset.noticeId);notify('hook.preview',{eventId:'hook-preview'});break}
- case 'motion':{window.RitmMotion.set(window.RitmMotion.enabled()?'off':'on');el.outerHTML=motionButton();document.querySelector('[data-action=motion]')?.focus({preventScroll:true});successToast(window.RitmMotion.enabled()?'Анимации включены':'Анимации выключены');break}
+ case 'motion':{window.RitmMotion.set(window.RitmMotion.enabled()?'off':'on');el.focus({preventScroll:true});successToast(window.RitmMotion.enabled()?'Анимации включены':'Анимации выключены');break}
  case 'sound':{window.RitmSound?.set(!window.RitmSound.enabled(),{preview:true});break}
  case 'theme':{const theme=document.documentElement.dataset.theme==='dark'?'light':'dark';document.documentElement.dataset.theme=theme;try{localStorage.setItem('ritm.theme',theme)}catch(e){}el.outerHTML=themeButton();document.querySelector('[data-action=theme]')?.focus({preventScroll:true});window.RitmVisual?.theme();break}
  case 'replay-intro':window.RitmVisual?.replay();break;
@@ -717,6 +717,14 @@ app.addEventListener('submit',async e=>{
 });
 document.querySelector('.skip').addEventListener('click',e=>{e.preventDefault();const main=document.querySelector('#main');main.tabIndex=-1;main.focus();main.scrollIntoView()});
 window.addEventListener('hashchange',animateRoute);
+document.addEventListener('ritm:motion',()=>{
+ const button=document.querySelector('[data-action=motion]');
+ if(!button)return;
+ const on=window.RitmMotion.enabled();
+ button.setAttribute('aria-pressed',String(on));
+ button.title=on?'Выключить анимации':'Включить анимации';
+ button.setAttribute('aria-label',button.title);
+});
 document.addEventListener('ritm:sound',()=>{const el=document.querySelector('[data-action=sound]');if(el){const focused=document.activeElement===el;el.outerHTML=soundButton();if(focused)document.querySelector('[data-action=sound]')?.focus({preventScroll:true})}});
 window.addEventListener('storage',e=>{
  if(!server&&e.key===M.KEY){
