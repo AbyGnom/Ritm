@@ -32,6 +32,7 @@ model User {
   participants MeetingParticipant[]
   platforms    String[]           @default([])
   bio          String             @default("")
+  avatarId     String?
   notifications Notification[]
   accessRequests MeetingAccessRequest[]
 }

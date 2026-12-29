@@ -17,7 +17,7 @@
   'meeting.access-declined':p=>({tone:'neutral',icon:'info',title:'Запрос не подтверждён',body:clean(p.meeting),meta:'Обратитесь к организатору.',action:'Мои встречи',href:p.href}),
   'meeting.cancelled':p=>({tone:'warning',icon:'alert',title:'Встреча отменена',body:clean(p.meeting),action:'Мои встречи',href:p.href}),
   'company.disconnected':p=>({tone:'neutral',icon:'info',title:'Доступ к компании закрыт',body:clean(p.company)||'Организатор отключил ваш аккаунт.',meta:'Организатор отключил ваш аккаунт.',action:'Мои компании',href:'#groups'}),
-  'meeting.deleted':p=>({tone:'success',icon:'check',title:'Встреча удалена',body:clean(p.meeting),meta:'Из этого браузера'}),
+  'meeting.deleted':p=>({tone:'success',icon:'check',title:'Встреча удалена',body:clean(p.meeting),meta:p.server?'Приглашение закрыто':'Из этого браузера'}),
   'copy.success':p=>({tone:'success',icon:'copy',title:'Скопировано',body:clean(p.body)||'Можно вставить в чат'}),
   'success':p=>({tone:'success',icon:'check',title:clean(p.title||'Готово',120),body:clean(p.body),duration:4000}),
   'warning':p=>({tone:'warning',icon:'alert',title:clean(p.title||'Обратите внимание',120),body:clean(p.body),duration:5600}),

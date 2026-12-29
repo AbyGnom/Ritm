@@ -6,8 +6,10 @@
     "build": "node build.mjs",
     "start": "node serve.mjs",
     "test": "node tests/model.test.js && node tests/chat-model.test.cjs && node tests/notifications.test.cjs && node tests/notification-sound.test.cjs && node tests/design-tokens.test.mjs",
-    "test:motion": "node tests/locomotion.test.mjs && node tests/mascot-rig.test.mjs",
-    "test:hook": "node extract-assets.mjs && node tests/hook-rig.test.cjs"
+    "test:motion": "node tests/locomotion.test.mjs && node tests/mascot-rig.test.mjs && node tests/lounge-motion.test.mjs",
+    "test:hook": "node extract-assets.mjs && node tests/hook-rig.test.cjs",
+    "test:campfire": "node tests/campfire-visual.cjs",
+    "test:company-seats": "node tests/company-camp-seats.cjs"
   },
   "dependencies": {
     "@fontsource-variable/onest": "6.0.1",

@@ -18,7 +18,7 @@ const credentials = z.object({
 });
 const signup = credentials.extend({name,betaCode:z.string().max(256).optional()});
 export const accountInclude={identities:{where:{verifiedAt:{not:null}},select:{provider:true}}} satisfies Prisma.UserInclude;
-export const safeUser = (u: {id:string;email:string|null;name:string;bio:string;platforms:string[];identities?:{provider:string}[]}) => ({id:u.id,email:u.email,name:u.name,bio:u.bio,platforms:u.platforms,verifiedPlatforms:u.identities?.map(i=>i.provider)||[]});
+export const safeUser = (u: {id:string;email:string|null;name:string;bio:string;platforms:string[];avatarId?:string|null;identities?:{provider:string}[]}) => ({id:u.id,email:u.email,name:u.name,bio:u.bio,platforms:u.platforms,avatarId:u.avatarId||null,verifiedPlatforms:u.identities?.map(i=>i.provider)||[]});
 export type Account = ReturnType<typeof safeUser>;
 
 function sessionCookie(req: Request) {

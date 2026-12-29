@@ -118,7 +118,7 @@ export class MeetingsService {
  }
  async workspace(user:Account){
   return this.db.$transaction(async tx=>{
-   const companies=await tx.company.findMany({where:{OR:[{ownerId:user.id},{members:{some:{userId:user.id}}}]},include:{members:{include:{user:{select:{bio:true,platforms:true,identities:{where:{verifiedAt:{not:null}},select:{provider:true}}}}},orderBy:[{createdAt:'asc'},{id:'asc'}]}},orderBy:{createdAt:'desc'}});
+   const companies=await tx.company.findMany({where:{OR:[{ownerId:user.id},{members:{some:{userId:user.id}}}]},include:{members:{include:{user:{select:{bio:true,platforms:true,avatarId:true,identities:{where:{verifiedAt:{not:null}},select:{provider:true}}}}},orderBy:[{createdAt:'asc'},{id:'asc'}]}},orderBy:{createdAt:'desc'}});
    const records=await tx.meeting.findMany({where:{deletedAt:null,OR:[{ownerId:user.id},{companyId:{in:companies.map(g=>g.id)}},{companyId:null,participants:{some:{userId:user.id}}}]},include:listInclude,orderBy:{createdAt:'desc'}});
    const own=records.filter(m=>m.ownerId===user.id).map(m=>this.ownerView(m));
    const meetings=await Promise.all(records.map(m=>m.ownerId===user.id?this.ownerView(m):this.memberView(m,user,tx)));
@@ -131,7 +131,7 @@ export class MeetingsService {
       else delete preferences[key];
     }
     return {id:g.id,name:g.name,host:g.members.find(p=>p.role===MemberRole.OWNER)?.name||user.name,guests:g.members.filter(p=>p.role!==MemberRole.OWNER).map(p=>p.name),
-      role:isOwner?'owner':'member',memberId:g.members.find(p=>p.userId===user.id)?.id,members:g.members.map(p=>({id:p.id,name:p.name,role:p.role.toLowerCase(),joined:!!p.userId,identity:companyIdentityTag(g.id,p.userId),invitePending:isOwner&&!!p.joinId&&!!p.joinExpiresAt&&p.joinExpiresAt>new Date(),platforms:p.user?.platforms||[],verifiedPlatforms:p.user?.identities.map(i=>i.provider)||[],bio:p.user?.bio||''})),
+      role:isOwner?'owner':'member',memberId:g.members.find(p=>p.userId===user.id)?.id,members:g.members.map(p=>({id:p.id,name:p.name,role:p.role.toLowerCase(),joined:!!p.userId,identity:companyIdentityTag(g.id,p.userId),invitePending:isOwner&&!!p.joinId&&!!p.joinExpiresAt&&p.joinExpiresAt>new Date(),platforms:p.user?.platforms||[],verifiedPlatforms:p.user?.identities.map(i=>i.provider)||[],bio:p.user?.bio||'',avatarId:p.user?.avatarId||null})),
       meetingIds:[...groupMeetings].reverse().map(m=>m.id),template:latest?.slots.map(s=>({date:s.date,start:s.start,end:s.end,preferred:s.id===latest.confirmed?.slotId}))||[],lastTitle:latest?.title,preferences};
    });
    return {accountId:user.id,meetings,groups,guestVotes:{},readOnly:false};

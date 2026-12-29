@@ -156,3 +156,25 @@ body:not([data-view=home]) .result-highlight.yellow .best-time{color:var(--accen
 .meeting-row-actions .meeting-row-delete:hover:not(:disabled){background:color-mix(in srgb,var(--danger) 9%,transparent)}
 .meeting-row-actions .meeting-row-delete:focus-visible{outline:2px solid var(--danger);outline-offset:2px}
 @media(max-width:375px){.meeting-row-actions{justify-self:start}}
+
+/* Internal pages use the same live character, no thumbnail frame or ECG strip. */
+body:not([data-view=home]) .page-intro.with-hero{grid-template-columns:minmax(0,1fr) minmax(240px,400px);align-items:center}
+.workspace-boss{display:block;width:100%;min-width:0;max-width:420px;justify-self:end}
+.workspace-boss-stage{display:block;width:100%;height:220px;position:relative;overflow:visible;background:none!important;border:0!important;padding:0!important;box-shadow:none!important;transform:none!important;cursor:pointer}
+.workspace-boss-stage canvas{display:block;width:100%;height:100%;pointer-events:none}
+.workspace-boss[data-workspace-boss=lounge] .workspace-boss-stage{height:262px}
+body[data-view=meetings] .page-intro{border-bottom:0!important;padding-bottom:0!important}
+body[data-view=meetings] .workspace-aside{border-left:0!important;padding-left:0!important}
+body[data-view=meetings] .meeting-workspace{gap:clamp(28px,5vw,75px)}
+body:not([data-view=home]) .server-auth .page-intro.with-hero,
+body:not([data-view=home]) .guest-wrap .page-intro.with-hero{grid-template-columns:minmax(0,1fr)}
+.server-auth .workspace-boss,.guest-wrap .workspace-boss{justify-self:center;max-width:335px}
+.server-auth .workspace-boss-stage,.guest-wrap .workspace-boss-stage{height:170px}
+@media(min-width:851px){body[data-view=meetings] .workspace-boss{max-width:430px}}
+@media(max-width:850px){body:not([data-view=home]) .page-intro.with-hero{grid-template-columns:minmax(0,1fr) minmax(180px,270px)}.workspace-boss-stage{height:170px}.workspace-boss[data-workspace-boss=lounge] .workspace-boss-stage{height:210px}}
+@media(max-width:650px){body:not([data-view=home]) .page-intro.with-hero{display:flex;flex-direction:column;align-items:stretch;gap:6px}.workspace-boss{align-self:center;max-width:315px}.workspace-boss-stage{height:140px}.workspace-boss[data-workspace-boss=lounge] .workspace-boss-stage{height:190px}.server-auth .workspace-boss-stage,.guest-wrap .workspace-boss-stage{height:135px}body[data-view=group] .page-intro.with-hero{display:flex;align-items:stretch;gap:6px}body[data-view=meetings] .workspace-aside{border-top:0!important}}
+
+.workspace-boss-stage canvas{position:absolute;left:0;top:0}
+@media(max-width:650px){.workspace-boss[data-workspace-boss=lounge]{margin-top:24px}}
+
+@media(max-width:360px){html:has(meta[name=ritm-backend]) .hook-preview-btn{display:none!important}}

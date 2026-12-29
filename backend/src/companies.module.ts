@@ -1,11 +1,11 @@
 import { BadRequestException, Body, ConflictException, Controller, Delete, Get, Injectable, Module, NotFoundException, Param, Post, Put, Query, Req } from '@nestjs/common';
 import type {Request} from 'express';
-import {Prisma, MemberRole, MessageKind} from '@prisma/client';
+import {Prisma, MemberRole, MessageKind, ParticipantRole} from '@prisma/client';
 import {createHmac, timingSafeEqual, randomUUID} from 'node:crypto';
 import {z} from 'zod';
 import {AuthModule,AuthService,Account,safeUser,accountInclude} from './auth.module';
 import {PrismaService} from './prisma.service';
-import {parse,uuid} from './validation';
+import {parse,uuid,name,nameKey} from './validation';
 import {publishNotices} from './notices';
 import {companyIdentityTag} from './identity-tag';
 type Tx=Prisma.TransactionClient;
@@ -17,6 +17,8 @@ const messageSchema=z.discriminatedUnion('kind',[
  z.object({clientId:uuid,kind:z.literal('poll'),meetingId:uuid})
 ]);
 const joinSchema=z.object({token:z.string().max(100)});
+const addMemberSchema=z.object({name,meetingId:uuid.nullish()}).strict();
+const avatarSchema=z.object({avatarId:z.enum(['01','02','03','04']).nullable()}).strict();
 const profileSchema=z.object({bio:z.string().trim().max(160),platforms:z.array(z.enum(['steam','discord','telegram'])).max(3)});
 const readSchema=z.object({ids:z.array(uuid).max(100).optional(),all:z.literal(true).optional()}).refine(v=>v.all||!!v.ids?.length);
 function sig(id:string){return createHmac('sha256',process.env.INVITE_SECRET!).update('ritm-company-join-v1:'+id).digest('base64url')}
@@ -71,6 +73,32 @@ class CompaniesService{
    await publishNotices(tx,people.map(p=>p.userId),input.kind==='announcement'?'chat.announcement':input.kind==='poll'?'chat.poll':'chat.message',{company:member.company.name,person:member.name,body:input.kind==='poll'?meeting!.title:input.text.slice(0,120),href:'#group/'+id},user.id);
    return messageView(m,user.id);
   });
+ }
+ async addMember(user:Account,id:string,raw:unknown){
+  const input=parse(addMemberSchema,raw),key=nameKey(input.name);
+  return this.db.$transaction(async tx=>{
+   await this.lockCompany(tx,id);await this.owner(tx,user,id);
+   if(await tx.companyMember.findUnique({where:{companyId_nameKey:{companyId:id,nameKey:key}}}))throw new ConflictException('Участник с таким именем уже есть в компании.');
+   if(await tx.companyMember.count({where:{companyId:id}})>=51)throw new BadRequestException('В компании уже 50 гостей.');
+   let meeting:null|{id:string;slots:{endAt:Date;startAt:Date}[]}=null;
+   if(input.meetingId){
+    await tx.$queryRaw`SELECT id FROM "Meeting" WHERE id=${input.meetingId}::uuid AND "companyId"=${id}::uuid FOR UPDATE`;
+    const current=await tx.meeting.findFirst({where:{id:input.meetingId,companyId:id,ownerId:user.id,deletedAt:null},include:{slots:true,_count:{select:{participants:true}}}});
+    if(!current)throw missing();
+    if(current.confirmedSlotId||!current.slots.some(s=>s.startAt>new Date()))throw new ConflictException('Голосование уже закрыто. Обновите страницу.');
+    if(current._count.participants>=51)throw new BadRequestException('В этой встрече уже 50 гостей.');
+    if(await tx.meetingParticipant.findUnique({where:{meetingId_nameKey:{meetingId:current.id,nameKey:key}}}))throw new ConflictException('Участник с таким именем уже есть во встрече.');
+    meeting=current;
+   }
+   const joinId=randomUUID(),joinExpiresAt=new Date(Date.now()+7*86400000);
+   const member=await tx.companyMember.create({data:{companyId:id,name:input.name,nameKey:key,role:MemberRole.MEMBER,joinId,joinExpiresAt}});
+   if(meeting){
+    const expiresAt=new Date(Math.max(Date.now()+7*86400000,...meeting.slots.map(s=>s.endAt.getTime()+7*86400000)));
+    await tx.meetingParticipant.create({data:{meetingId:meeting.id,companyMemberId:member.id,name:member.name,nameKey:key,role:ParticipantRole.GUEST,invite:{create:{expiresAt}}}});
+    await tx.meeting.update({where:{id:meeting.id},data:{updatedAt:new Date()}});
+   }
+   return {memberId:member.id,name:member.name,token:joinId+'.'+sig(joinId),expiresAt:joinExpiresAt.toISOString(),meetingId:meeting?.id||null};
+  },{timeout:15000});
  }
  async issue(user:Account,id:string,memberId:string){
   return this.db.$transaction(async tx=>{
@@ -143,6 +171,7 @@ class CompaniesService{
    return {ok:true};
   },{timeout:15000});
  }
+ async avatar(user:Account,raw:unknown){const input=parse(avatarSchema,raw);return safeUser(await this.db.user.update({where:{id:user.id},data:{avatarId:input.avatarId},include:accountInclude}))}
  async profile(user:Account,raw:unknown){const input=parse(profileSchema,raw);return safeUser(await this.db.user.update({where:{id:user.id},data:{bio:input.bio,platforms:[...new Set(input.platforms)]},include:accountInclude}))}
  async notifications(user:Account,before?:string){
   return this.db.$transaction(async tx=>{
@@ -165,10 +194,12 @@ class CompaniesController{
  @Delete('companies/:id') async remove(@Req() req:Request,@Param('id') id:string){return this.service.remove(await this.auth.require(req),parse(uuid,id))}
  @Get('companies/:id/chat') async history(@Req() req:Request,@Param('id') id:string,@Query('before') before?:string,@Query('after') after?:string){return this.service.history(await this.auth.require(req),parse(uuid,id),before,after)}
  @Post('companies/:id/chat') async send(@Req() req:Request,@Param('id') id:string,@Body() raw:unknown){return this.service.send(await this.auth.require(req),parse(uuid,id),raw)}
+ @Post('companies/:id/members') async addMember(@Req() req:Request,@Param('id') id:string,@Body() raw:unknown){return this.service.addMember(await this.auth.require(req),parse(uuid,id),raw)}
  @Post('companies/:id/members/:memberId/invite') async invite(@Req() req:Request,@Param('id') id:string,@Param('memberId') mid:string){return this.service.issue(await this.auth.require(req),parse(uuid,id),parse(uuid,mid))}
  @Post('companies/:id/members/:memberId/disconnect') async disconnect(@Req() req:Request,@Param('id') id:string,@Param('memberId') mid:string){return this.service.disconnect(await this.auth.require(req),parse(uuid,id),parse(uuid,mid))}
  @Post('companies/join/preview') async preview(@Body() raw:unknown){return this.service.preview(raw)}
  @Post('companies/join') async join(@Req() req:Request,@Body() raw:unknown){return this.service.join(await this.auth.require(req),raw)}
+ @Put('profile/avatar') async avatar(@Req() req:Request,@Body() raw:unknown){return {user:await this.service.avatar(await this.auth.require(req),raw)}}
  @Put('profile') async profile(@Req() req:Request,@Body() raw:unknown){return {user:await this.service.profile(await this.auth.require(req),raw)}}
  @Get('notifications') async notices(@Req() req:Request,@Query('before') before?:string){return this.service.notifications(await this.auth.require(req),before)}
  @Post('notifications/read') async read(@Req() req:Request,@Body() raw:unknown){return this.service.read(await this.auth.require(req),raw)}

@@ -97,12 +97,25 @@
     const guestNames=m.participants.filter(p=>p.id!==m.hostId).map(p=>p.name);
     let g=state.groups.find(x=>x.id===m.groupId) || state.groups.find(x=>x.name.toLowerCase()===m.group.toLowerCase());
     if(!g){g={id:id(),name:m.group,host:m.host,guests:guestNames,meetingIds:[],template:[],preferences:{}};state.groups.push(g)}
-    Object.assign(g,{name:m.group,host:m.host,guests:guestNames});m.groupId=g.id;
+    Object.assign(g,{name:m.group,host:m.host,guests:[...new Map([...g.guests,...guestNames].map(n=>[n.normalize('NFC').trim().toLowerCase(),n])).values()]});m.groupId=g.id;
     if(!g.meetingIds.includes(m.id))g.meetingIds.push(m.id);
     // Расписание запоминается как шаблон, но не превращается в голос гостя.
     if(!g.template.length||m.confirmed)g.template=m.slots.map(({date,start,end,id})=>({date,start,end,preferred:id===m.confirmed?.slotId}));
     if(m.confirmed)g.lastTitle=m.title;
     return g
+  }
+  function addCompanyGuest(state,groupId,rawName,meetingId=null){
+    const g=state.groups.find(x=>x.id===groupId),name=String(rawName??'').trim(),key=v=>String(v).normalize('NFC').trim().toLowerCase();
+    if(!g)throw Error('Компания не найдена.');
+    if(!name||name.length>40)throw Error('Укажите имя до 40 символов.');
+    if([g.host,...g.guests].some(n=>key(n)===key(name)))throw Error('Участник с таким именем уже есть в компании.');
+    if(g.guests.length>=15)throw Error('В демонстрационной компании уже 15 гостей.');
+    const m=meetingId?state.meetings.find(x=>x.id===meetingId&&x.groupId===g.id):null;
+    if(meetingId&&(!m||m.confirmed||!m.slots.some(s=>new Date(s.date+'T'+s.start)>new Date())))throw Error('Голосование уже закрыто. Обновите страницу.');
+    if(m&&(m.participants.length>=16||m.participants.some(p=>key(p.name)===key(name))))throw Error('Нельзя добавить этого участника к встрече.');
+    g.guests.push(name);
+    if(m)m.participants.push({id:id(),name});
+    return {name,meetingId:m?.id||null};
   }
   function updatePreference(state,m,participantId){
     const g=state.groups.find(x=>x.id===m.groupId);
@@ -139,6 +152,6 @@
     respond(m,m.participants[1].id,[a.id,b.id]);respond(m,m.participants[2].id,[b.id,c.id]);respond(m,m.participants[3].id,[b.id]);
     state.meetings.unshift(m);remember(state,m);return state
   }
-  root.RitmModel={KEY,id,clean,today,datePlus,zone,encode,decode,sortSlots,validateSlots,makeMeeting,publicMeeting,validateInvite,read,write,respond,rank,ballot,importBallot,confirm,remember,updatePreference,applyPreferences,repeat,seed,empty};
+  root.RitmModel={KEY,id,clean,today,datePlus,zone,encode,decode,sortSlots,validateSlots,makeMeeting,publicMeeting,validateInvite,read,write,respond,rank,ballot,importBallot,confirm,remember,addCompanyGuest,updatePreference,applyPreferences,repeat,seed,empty};
   if(typeof module!=='undefined')module.exports=root.RitmModel;
 })(globalThis);

@@ -289,4 +289,69 @@ body:not([data-view=home]) .server-guest .page-intro h1{
  body[data-view=account] .topbar .bar-actions{gap:2px}
  body[data-view=account] .topbar .bar-actions .icon-btn,
  body[data-view=account] .topbar .bar-actions .server-account{width:30px;min-width:30px;max-width:30px}
-}
+}/* Keep true 3D visible beside the title; don't push guest voting down. */
+@media(min-width:651px){body:not([data-view=home]) .guest-wrap .page-intro.with-hero{display:grid;grid-template-columns:minmax(0,1fr) 155px;gap:14px;align-items:center}.guest-wrap .workspace-boss{max-width:155px}.guest-wrap .workspace-boss-stage{height:150px}}
+@media(max-width:650px){body:not([data-view=home]):not([data-view=meetings]) .page-intro.with-hero,body[data-view=group] .page-intro.with-hero{display:grid!important;grid-template-columns:minmax(0,1fr) 112px!important;align-items:center;gap:8px}.workspace-boss:not([data-workspace-boss=lounge]){max-width:112px}.workspace-boss:not([data-workspace-boss=lounge]) .workspace-boss-stage{height:150px}.guest-wrap .workspace-boss-stage,.server-auth .workspace-boss-stage{height:144px!important}}
+@media(max-width:650px){.chat-header:has(.chat-identity){flex-wrap:wrap;align-items:start}.chat-header:has(.chat-identity) .chat-title{flex:1 1 100%}.chat-header .chat-identity{flex:1 1 100%;max-width:none;min-width:0}.chat-header .chat-identity select{min-width:0}}
+
+/* Animated campfire: a single unboxed scene with room for another avatar. */
+.workspace-boss[data-workspace-boss=campfire]{max-width:430px}
+.workspace-boss[data-workspace-boss=campfire] .workspace-boss-stage{height:238px}
+@media(max-width:850px){.workspace-boss[data-workspace-boss=campfire] .workspace-boss-stage{height:202px}}
+@media(max-width:650px){body:is([data-view=groups],[data-view=group]) .page-intro.with-hero:has([data-workspace-boss=campfire]){display:flex!important;flex-direction:column;align-items:stretch;gap:4px}.workspace-boss[data-workspace-boss=campfire]{width:100%;max-width:330px!important;align-self:center}.workspace-boss[data-workspace-boss=campfire] .workspace-boss-stage{height:188px!important}}
+
+@media(min-width:1000px){body:is([data-view=groups],[data-view=group]) .page-intro.with-hero:has([data-workspace-boss=campfire]){grid-template-columns:minmax(0,1fr) minmax(330px,480px)}.workspace-boss[data-workspace-boss=campfire]{max-width:480px}.workspace-boss[data-workspace-boss=campfire] .workspace-boss-stage{height:250px}}
+
+/* Company detail: an expanded 3D meeting place with independent invite controls. */
+body[data-view=group] .page-intro.with-hero:has([data-workspace-boss=campfire-room]){display:grid!important;grid-template-columns:minmax(0,.70fr) minmax(0,1.30fr)!important;align-items:center;gap:12px;padding-bottom:24px}
+.workspace-boss[data-workspace-boss=campfire-room]{position:relative;width:100%;max-width:none!important;align-self:center}
+.workspace-boss[data-workspace-boss=campfire-room] .workspace-boss-stage{height:clamp(280px,31vw,390px)!important;width:100%}
+.camp-seat-controls{position:absolute;inset:0;pointer-events:none}
+.camp-seat-invite{position:absolute;pointer-events:auto;left:50%;top:20%;transform:translate(-50%,-50%);display:grid;place-items:center;width:44px;height:44px;border:1px solid color-mix(in srgb,var(--ink) 33%,transparent);background:color-mix(in srgb,var(--surface,var(--bg)) 74%,transparent);color:var(--ink);backdrop-filter:blur(8px);border-radius:0;box-shadow:none;cursor:pointer;transition:background .22s,border-color .22s,color .22s}
+.camp-seat-invite:hover,.camp-seat-invite:focus-visible{background:color-mix(in srgb,var(--accent) 15%,var(--surface,var(--bg)));border-color:var(--accent);color:var(--accent)}
+.camp-seat-invite:focus-visible{outline:2px solid var(--accent);outline-offset:3px}
+.camp-seat-invite[data-camp-seat="0"]{left:15%}.camp-seat-invite[data-camp-seat="2"]{left:85%}
+.workspace-boss[data-camp-cpu] .camp-seat-controls{position:relative;display:flex;justify-content:center;gap:14px;height:48px}
+.workspace-boss[data-camp-cpu] .camp-seat-invite{position:static;transform:none}
+.camp-invite-dialog{width:min(440px,calc(100vw - 32px));max-height:calc(100dvh - 40px);padding:24px;border:1px solid var(--subline);background:var(--card,var(--bg));color:var(--ink);box-shadow:0 12px 40px #0002;overflow:auto}
+.camp-invite-dialog::backdrop{background:rgba(10,22,17,.42);backdrop-filter:blur(4px)}
+.camp-invite-form{margin:0;display:grid;gap:15px}
+.camp-invite-heading{display:flex;align-items:start;justify-content:space-between;gap:12px}
+.camp-invite-heading h2{margin-top:5px;font-size:25px;line-height:1.15;overflow-wrap:anywhere}
+.camp-invite-heading .btn{font-size:23px;min-width:36px;padding:4px 8px;line-height:1}
+.camp-invite-poll{display:grid;gap:4px;padding:12px;border-left:3px solid var(--accent);background:var(--soft)}
+.camp-invite-dialog input{min-width:0;width:100%}.camp-invite-dialog .error:empty{display:none}
+@media(max-width:850px){body[data-view=group] .page-intro.with-hero:has([data-workspace-boss=campfire-room]){grid-template-columns:minmax(0,1fr)!important;gap:6px;align-items:stretch}.workspace-boss[data-workspace-boss=campfire-room]{max-width:680px!important;margin:0 auto}.workspace-boss[data-workspace-boss=campfire-room] .workspace-boss-stage{height:clamp(210px,44vw,320px)!important}.camp-seat-invite{width:42px;height:42px}}
+@media(max-width:420px){.workspace-boss[data-workspace-boss=campfire-room] .workspace-boss-stage{height:210px!important}.camp-seat-invite{width:37px;height:37px}.camp-seat-invite svg{width:19px;height:19px}}
+
+.camp-invite-heading [data-seat-close]{text-decoration:none;border:0;background:transparent;width:40px;height:40px;font-size:25px;padding:0;line-height:1}
+.camp-invite-heading [data-seat-close]:hover{background:var(--soft)}
+@media(max-width:420px){.camp-seat-invite{width:40px;height:40px}}
+
+/* A compact MMO-style wardrobe, without locking profile text while browsing. */
+.server-profile .avatar-wardrobe{grid-column:1/-1;display:grid;grid-template-columns:minmax(0,.82fr) minmax(0,1.18fr);gap:clamp(20px,3vw,42px);padding:clamp(18px,3vw,34px);align-items:stretch}
+.wardrobe-showcase{position:relative;min-width:0;background:color-mix(in srgb,var(--soft) 64%,var(--surface));border:1px solid var(--subline);padding:14px;display:grid;grid-template-rows:auto minmax(0,1fr) auto;overflow:hidden}
+.wardrobe-view-head{display:flex;align-items:center;justify-content:space-between;gap:8px;z-index:1}.wardrobe-view-head .small{font-weight:650;letter-spacing:.04em}
+.wardrobe-stage{position:relative;min-height:320px;height:clamp(320px,32vw,420px)}
+.wardrobe-stage canvas{width:100%;height:100%;position:absolute;inset:0;cursor:grab;touch-action:pan-y}.wardrobe-stage canvas:active{cursor:grabbing}
+.wardrobe-stage img{width:100%;height:100%;position:absolute;inset:0;object-fit:contain;object-position:center bottom;pointer-events:none}
+.wardrobe-stage [hidden]{display:none!important}.wardrobe-hint{text-align:center;margin:0}
+.wardrobe-picker{display:grid;gap:16px;align-content:center;min-width:0}.wardrobe-heading{display:grid;gap:6px}.wardrobe-heading h2{font-size:clamp(23px,2.4vw,32px);line-height:1.15;letter-spacing:-.02em}
+.wardrobe-options{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:10px}
+.wardrobe-option{position:relative;display:grid;grid-template-rows:auto 1fr auto auto;gap:4px;justify-items:center;min-width:0;border:1px solid var(--subline);background:var(--surface);padding:9px 5px;color:var(--ink);cursor:pointer;transition:background .22s,border-color .22s}
+.wardrobe-option img{height:clamp(104px,14vw,176px);width:100%;object-fit:contain;pointer-events:none}
+.wardrobe-option:hover{border-color:var(--accent);background:var(--soft)}.wardrobe-option[aria-pressed=true]{border-color:var(--accent);background:color-mix(in srgb,var(--accent) 10%,var(--surface))}
+.wardrobe-number{justify-self:start;font-size:10px;color:var(--muted);font-weight:650;letter-spacing:.06em}
+.wardrobe-name{text-align:center;line-height:1.25;font-size:12px;font-weight:650;overflow-wrap:anywhere;min-height:30px}
+.wardrobe-selected{font-size:10px;color:var(--muted);font-weight:600}.wardrobe-option[aria-pressed=true] .wardrobe-selected{color:var(--accent)}
+.wardrobe-future{margin:0;color:var(--muted)}[data-avatar-error]:empty{display:none}
+.camp-member-label{position:absolute;pointer-events:none;transform:translate(-50%,-50%);background:color-mix(in srgb,var(--surface) 88%,transparent);border:1px solid var(--subline);padding:4px 8px;white-space:nowrap;max-width:125px;overflow:hidden;text-overflow:ellipsis;font-size:11px;font-weight:650;color:var(--ink);backdrop-filter:blur(6px)}
+.company-add-more{padding-top:12px}.company-add-more .btn{width:100%}
+@media(max-width:850px){.server-profile .avatar-wardrobe{grid-template-columns:1fr;gap:18px}.wardrobe-stage{height:320px}.wardrobe-option img{height:clamp(105px,23vw,160px)}}
+@media(max-width:450px){.wardrobe-options{grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}.wardrobe-option img{height:130px}.wardrobe-name{min-height:0}.wardrobe-showcase{padding:10px}.wardrobe-stage{height:290px;min-height:290px}.camp-member-label{font-size:10px;max-width:78px;padding:3px 4px}}
+
+@media(min-width:651px){.server-auth.server-profile .page-intro.with-hero{grid-template-columns:minmax(0,1fr) minmax(160px,250px)!important;align-items:center;gap:20px;padding-top:24px;padding-bottom:24px}.server-profile .page-intro .workspace-boss{max-width:250px;justify-self:end}.server-profile .page-intro .workspace-boss-stage{height:150px}}
+
+body[data-view=account] .server-profile .page-intro{padding:0 0 15px!important;margin-bottom:12px!important}.server-profile .avatar-wardrobe{gap:22px}.server-profile .page-intro .workspace-boss-stage{height:116px!important}@media(max-width:650px){.server-profile .page-intro .workspace-boss-stage{height:105px!important}.wardrobe-stage{height:250px;min-height:250px}.server-profile .avatar-wardrobe{gap:15px}}
+
+.camp-avatar-pages{position:absolute;bottom:2px;right:4px;display:flex;align-items:center;gap:8px;z-index:3}.camp-avatar-pages .btn{min-width:32px;height:32px;padding:4px 8px}

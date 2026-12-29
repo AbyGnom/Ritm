@@ -6,7 +6,9 @@ import * as T from 'three';
 import {animate} from 'motion/mini';
 import data from './blender-mesh.json';
 import raw from './blender-mesh.bin';
-import {createMascot,setupMini} from './mascot.js';
+import {createMascot} from './mascot.js';
+import {createWorkspaceMascot} from './workspace-mascot.js';
+import {createWardrobePreview} from './player-avatar.js';
 import {setupHookNotices} from './hook-notice.js';
 const clamp=(v,a,b)=>Math.max(a,Math.min(b,v)),lerp=(a,b,t)=>a+(b-a)*t;
 const R=data.rings, CH=data.chapter;
@@ -151,8 +153,8 @@ function rendererCPU(canvas){
 }
 let active;
 function setup(){
- active?.destroy();active=null;setupMini();
- const story=document.getElementById('pulse-story');if(!story)return;
+ if(active?.rebind?.())return;active?.destroy();active=null;
+ const story=document.getElementById('pulse-story');if(!story){active=createWorkspaceMascot();return;}
  let canvas=story.querySelector('.pulse-canvas'),stage=story.querySelector('.pulse-stage');
  const chapters=[...story.querySelectorAll('.pulse-chapter')],contents=chapters.map(e=>e.querySelector('.chapter-content'));
  const index=story.querySelector('[data-pulse-number]');
@@ -409,6 +411,7 @@ function setup(){
  }};
  fit();document.fonts?.ready.then(()=>{if(!dead)fit()})
 }
-document.addEventListener('ritm:render',setup);window.RitmVisual={theme(){active?.theme()},beginHook(){return active?.beginHook()},replay(){window.scrollTo({top:0,behavior:'smooth'})}};setup();
+let wardrobe=null;function setupWardrobe(){wardrobe?.destroy();wardrobe=createWardrobePreview()}
+document.addEventListener('ritm:render',setup);document.addEventListener('ritm:render',setupWardrobe);setupWardrobe();window.RitmVisual={theme(){active?.theme()},beginHook(){return active?.beginHook()},replay(){window.scrollTo({top:0,behavior:'smooth'})}};setup();
 
 setupHookNotices();

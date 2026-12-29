@@ -26,7 +26,7 @@ export function preload(){
  }).catch(e=>{failed=true;console.warn('Hook notice assets unavailable',e);return null});
  return assetsPromise;
 }
-export function makeStage(){
+export function makeStage(liveOnly=false){
  const canvas=document.createElement('canvas');canvas.className='hook-notice-canvas';canvas.setAttribute('aria-hidden','true');
  const context=canvas.getContext('webgl2',{alpha:true,antialias:true,powerPreference:'high-performance',premultipliedAlpha:true});
  if(!context)throw Error('WebGL2 unavailable');
@@ -45,11 +45,11 @@ export function makeStage(){
  const key=new T.DirectionalLight(0xffe6cc,2.1);key.position.set(-5,7,9);scene.add(key);
  const fill=new T.DirectionalLight(0xe4eeff,.75);fill.position.set(6,2,5);scene.add(fill);
  scene.add(new T.HemisphereLight(0xe6e5d7,0x535046,1.05));
- const actor=new T.Group(),model=clone(assets.boss.scene);actor.add(model);scene.add(actor);
- model.traverse(o=>{if(o.isMesh){o.frustumCulled=false;o.material=o.material.clone();o.material.envMapIntensity=.2;o.material.roughness=Math.max(.92,o.material.roughness);if('specularIntensity'in o.material)o.material.specularIntensity=.32;o.material.onBeforeCompile=shader=>{shader.fragmentShader=shader.fragmentShader.replace('#include <lights_fragment_end>','#include <lights_fragment_end>\nreflectedLight.directDiffuse *= 0.73; reflectedLight.indirectDiffuse *= 0.65; reflectedLight.directSpecular *= 0.42; reflectedLight.indirectSpecular *= 0.38;')};o.material.customProgramCacheKey=()=> 'ritm-notice-soft-boss'}});
- const mixer=new T.AnimationMixer(model),action=mixer.clipAction(assets.clip),flipAction=mixer.clipAction(flipClip);for(const a of [action,flipAction]){a.setLoop(T.LoopOnce,1);a.clampWhenFinished=true}
- const hand=model.getObjectByName('handR'),knuckle=model.getObjectByName('middle1R'),index=model.getObjectByName('index1R');
- if(!hand||!knuckle)throw Error('Missing grip bones');
+ const actor=new T.Group(),model=liveOnly?null:clone(assets.boss.scene);if(model)actor.add(model);actor.visible=!liveOnly;scene.add(actor);
+ model?.traverse(o=>{if(o.isMesh){o.frustumCulled=false;o.material=o.material.clone();o.material.envMapIntensity=.2;o.material.roughness=Math.max(.92,o.material.roughness);if('specularIntensity'in o.material)o.material.specularIntensity=.32;o.material.onBeforeCompile=shader=>{shader.fragmentShader=shader.fragmentShader.replace('#include <lights_fragment_end>','#include <lights_fragment_end>\nreflectedLight.directDiffuse *= 0.73; reflectedLight.indirectDiffuse *= 0.65; reflectedLight.directSpecular *= 0.42; reflectedLight.indirectSpecular *= 0.38;')};o.material.customProgramCacheKey=()=> 'ritm-notice-soft-boss'}});
+ const mixer=model?new T.AnimationMixer(model):null,action=mixer?.clipAction(assets.clip),flipAction=mixer?.clipAction(flipClip);for(const a of [action,flipAction].filter(Boolean)){a.setLoop(T.LoopOnce,1);a.clampWhenFinished=true}
+ const hand=model?.getObjectByName('handR'),knuckle=model?.getObjectByName('middle1R'),index=model?.getObjectByName('index1R');
+ if(!liveOnly&&(!hand||!knuckle))throw Error('Missing grip bones');
  const hook=assets.hook.scene.clone(true);scene.add(hook);hook.traverse(o=>{if(o.isMesh){o.material=o.material.clone();o.material.envMapIntensity=.65;o.material.roughness=Math.max(.58,o.material.roughness)}});
  const link=assets.link.scene.getObjectByProperty('isMesh',true);
  const linkMaterial=link.material.clone();linkMaterial.envMapIntensity=1.1;
@@ -64,7 +64,7 @@ export function makeStage(){
   const ww=right-left;renderer.setSize(ww,bottom,false);canvas.style.left=left+'px';canvas.style.top='0';canvas.style.width=ww+'px';canvas.style.height=bottom+'px';canvas.style.right='auto';canvas.style.bottom='auto';
   camera.left=left;camera.right=right;camera.bottom=-bottom;camera.updateProjectionMatrix()
  }
- function dispose(){mixer.stopAllAction();model.traverse(o=>{if(o.isMesh)o.material.dispose()});hook.traverse(o=>{if(o.isMesh)o.material.dispose()});linkMaterial.dispose();chain.dispose();shadow.material.dispose();shadowTex.dispose();env.dispose();renderer.dispose();renderer.forceContextLoss();canvas.remove()}
+ function dispose(){mixer?.stopAllAction();model?.traverse(o=>{if(o.isMesh)o.material.dispose()});hook.traverse(o=>{if(o.isMesh)o.material.dispose()});linkMaterial.dispose();chain.dispose();shadow.material.dispose();shadowTex.dispose();env.dispose();renderer.dispose();renderer.forceContextLoss();canvas.remove()}
  return {canvas,scene,camera,renderer,actor,model,mixer,action,flipAction,hand,knuckle,index,hook,chain,shadow,resize,dispose,get lost(){return lost}};
 }
 const tempObj=new T.Object3D();
@@ -165,11 +165,11 @@ async function entrance({element,detail,getRect,playDefault,signal,onSettled}){
   if(!preview)return;const m=element.querySelector('.notice-meta');if(m)m.textContent=message;element.dataset.hookMode='fallback';
  }
  function fallback(message){diagnosis(message);element.style.visibility='';return playDefault()}
- if(!special.has(detail.type))return playDefault();
+ if(detail.tone==='error')return playDefault();
  if(failed)return fallback('3D не запустилась: WebGL2 или модель недоступны.');
  if(window.innerHeight<400)return fallback('Мало места для 3D-сцены. Увеличьте высоту окна.');
  if(document.hidden)return fallback('Вкладка скрыта. Повторите тест на активной вкладке.');
- const rect=getRect();element.style.visibility='hidden';
+ let rect=getRect();element.style.visibility='hidden';
  if(!assets){
   await Promise.race([preload(),new Promise(r=>setTimeout(r,preview?12000:450))]);
   if(signal.aborted){element.style.visibility='';return}if(!assets)return fallback('3D-модель ещё не загрузилась. Нажмите «Хук» снова.')
@@ -178,20 +178,24 @@ async function entrance({element,detail,getRect,playDefault,signal,onSettled}){
  clearTimeout(stageTimer);
  try{
   if(stage?.lost){stage.dispose();stage=null}
-  stage ||= makeStage();
+  stage ||= makeStage(true);
  }catch(e){failed=true;return fallback('Не удалось создать WebGL2-сцену. Проверьте аппаратное ускорение.')}
  const s=stage,w=window.innerWidth,h=window.innerHeight;
  let homeRig=null;
- if(document.body.dataset.view==='home'){
-  homeRig=window.RitmVisual?.beginHook();
-  for(let i=0;!homeRig&&i<4&&!signal.aborted;i++){await new Promise(r=>requestAnimationFrame(r));homeRig=window.RitmVisual?.beginHook()}
-  if(!homeRig){releaseLater();return fallback('Босс ещё не готов или вне экрана. Повторите тест.')}
+ // Wait for the destination scene after a mutation and route change.
+ const waitUntil=performance.now()+(preview?2400:650);
+ await new Promise(r=>requestAnimationFrame(()=>requestAnimationFrame(r)));
+ while(!signal.aborted&&performance.now()<waitUntil){
+  if(!document.documentElement.dataset.routeTransition)homeRig=window.RitmVisual?.beginHook();
+  if(homeRig)break;
+  await new Promise(r=>setTimeout(r,35));
  }
- if(signal.aborted){homeRig?.end();element.style.visibility='';return}
- const layout=poseAt(s,0,w,h,rect,homeRig);
+ if(!homeRig){releaseLater();return fallback('Босс ещё не готов или вне экрана. Повторите тест.')}
+  if(signal.aborted){homeRig?.end();element.style.visibility='';return}
+ rect=getRect();const layout=poseAt(s,0,w,h,rect,homeRig);
  if(layout.bodySize<(homeRig?55:105)||h<rect.bottom+125){homeRig?.end();releaseLater();return fallback('Мало места для 3D-сцены. Увеличьте высоту окна.')}
- const prep=homeRig?Math.min(homeRig.prep,.58):0,recover=homeRig?Math.min(homeRig.recover,.58):0,total=prep+HOOK_SECONDS+FLIP_SECONDS+recover;
- s.resize(w,h,layout,rect);s.action.reset().play();s.action.paused=true;s.action.setEffectiveWeight(1);s.flipAction.reset().play();s.flipAction.paused=true;s.flipAction.setEffectiveWeight(0);
+ const chair=homeRig?.kind==='chair',prep=homeRig?Math.min(homeRig.prep,chair?1.15:.58):0,recover=homeRig?Math.min(homeRig.recover,chair?.95:.58):0,flipDuration=chair?0:FLIP_SECONDS,total=prep+HOOK_SECONDS+flipDuration+recover;
+ s.resize(w,h,layout,rect);if(s.action){s.action.reset().play();s.action.paused=true;s.action.setEffectiveWeight(1);s.flipAction.reset().play();s.flipAction.paused=true;s.flipAction.setEffectiveWeight(0)}
  element.style.transform='translate3d(0,'+(-(rect.bottom+21))+'px,0)';element.style.visibility='';
  document.body.append(s.canvas);element.dataset.hookMode='webgl';document.documentElement.dataset.hookNotice='active';window.RitmVisual?.theme();s.canvas.style.opacity='0';
  let raf=0,ended=false,started=0,cardAnimation=null,flipStarted=0,flipElapsed=0,returnStarted=0,returnElapsed=0,last=0;
@@ -199,7 +203,7 @@ async function entrance({element,detail,getRect,playDefault,signal,onSettled}){
   function finish(){
    if(ended)return;ended=true;cancelAnimationFrame(raf);signal.removeEventListener('abort',finish);
    document.removeEventListener('ritm:motion',mode);window.removeEventListener('resize',finish);document.removeEventListener('visibilitychange',hidden);document.removeEventListener('ritm:render',finish);
-   cardAnimation?.cancel();element.style.transform='';element.style.visibility='';s.canvas.remove();s.action.stop();s.flipAction.stop();homeRig?.end();delete document.documentElement.dataset.hookNotice;window.RitmVisual?.theme();releaseLater();
+   cardAnimation?.cancel();element.style.transform='';element.style.visibility='';s.canvas.remove();s.action?.stop();s.flipAction?.stop();homeRig?.end();delete document.documentElement.dataset.hookNotice;window.RitmVisual?.theme();releaseLater();
    resolve();
   }
   function mode(){if(window.RitmMotion?.enabled()===false)finish()}
@@ -226,13 +230,13 @@ async function entrance({element,detail,getRect,playDefault,signal,onSettled}){
     // After the card has landed, give the trick enough rendered poses to
     // be legible even on a slower GPU. This no longer delays the notice.
     if(!flipStarted){flipStarted=now;flipElapsed=0;last=now}
-    if(flipElapsed<FLIP_SECONDS){
-     flipElapsed=Math.min(FLIP_SECONDS,flipElapsed+Math.min(.10,(now-last)/1000));
-     real=flipStart+flipElapsed;phaseName='flip';u=flipElapsed/FLIP_SECONDS;t=HOOK_END;
+    if(flipElapsed<flipDuration){
+     flipElapsed=Math.min(flipDuration,flipElapsed+Math.min(.10,(now-last)/1000));
+     real=flipStart+flipElapsed;phaseName='flip';u=flipElapsed/flipDuration;t=HOOK_END;
     }else{
      if(!returnStarted){returnStarted=now;returnElapsed=0;last=now}
      returnElapsed=Math.min(recover,returnElapsed+Math.min(.12,(now-last)/1000));
-     real=flipStart+FLIP_SECONDS+returnElapsed;phaseName=recover?'return':'flip';u=recover?returnElapsed/recover:1;t=HOOK_END;
+     real=flipStart+flipDuration+returnElapsed;phaseName=recover?'return':'flip';u=recover?returnElapsed/recover:1;t=HOOK_END;
     }
    }
    last=now;s.canvas.dataset.wallTime=wall.toFixed(3);
@@ -241,7 +245,7 @@ async function entrance({element,detail,getRect,playDefault,signal,onSettled}){
    if(real>=total||wall>12){finish();return}
    raf=requestAnimationFrame(tick);
   }
-  signal.addEventListener('abort',finish,{once:true});window.addEventListener('resize',finish,{once:true});document.addEventListener('ritm:motion',mode);document.addEventListener('visibilitychange',hidden);if(homeRig)document.addEventListener('ritm:render',finish,{once:true});
+  signal.addEventListener('abort',finish,{once:true});window.addEventListener('resize',finish,{once:true});document.addEventListener('ritm:motion',mode);document.addEventListener('visibilitychange',hidden);
   raf=requestAnimationFrame(tick);
  });
 }
@@ -252,7 +256,7 @@ export function setupHookNotices(){
  if(window.RitmMotion?.enabled()!==false){
   const prepare=()=>preload().then(result=>{
    if(result&&!stage&&!failed&&window.RitmMotion?.enabled()!==false&&!document.hidden){
-    try{stage=makeStage();stage.renderer.setSize(2,2,false);stage.renderer.compile(stage.scene,stage.camera);releaseLater()}catch(e){stage?.dispose();stage=null;failed=true}
+    try{stage=makeStage(true);stage.renderer.setSize(2,2,false);stage.renderer.compile(stage.scene,stage.camera);releaseLater()}catch(e){stage?.dispose();stage=null;failed=true}
    }
   });
   if(window.requestIdleCallback)requestIdleCallback(prepare,{timeout:1500});else setTimeout(prepare,250)
