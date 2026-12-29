@@ -81,3 +81,29 @@ body:not([data-view=home]) .server-guest .page-intro h1{
   body:not([data-view=home]) .server-guest .page-intro h1{font-size:clamp(30px,8.5vw,42px)}
   .server-auth .intro-motif,.server-guest .intro-motif{max-width:310px;margin-inline:auto}
 }
+
+/* Shared invitation is the primary card; individual links stay collapsed. */
+.shared-invite{border:1px solid var(--subline);padding:clamp(12px,2vw,18px);background:var(--soft);min-width:0}
+.shared-invite .copy-row{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:8px;align-items:center;min-width:0}
+.shared-invite .input{min-width:0;width:100%}
+.shared-invite .btn{white-space:nowrap}
+.shared-invite .actions{gap:12px;flex-wrap:wrap}
+.server-personal-panel{border-top:1px solid var(--subline);padding-top:10px;min-width:0}
+.server-personal-panel>.btn{justify-content:flex-start;padding-inline:0;color:var(--muted)}
+.server-personal-panel>.btn:hover{color:var(--accent)}
+.server-invites .actions{gap:10px;flex-wrap:wrap}
+.server-guest #shared-participant{min-width:0;width:100%;max-width:100%;text-overflow:ellipsis}
+.guest-next{margin:18px 0;gap:10px;flex-wrap:wrap;justify-content:space-between}
+.guest-results{margin-top:16px;scroll-margin-top:100px}
+.guest-results-list{display:grid;gap:0;min-width:0}
+.guest-result-row{padding:14px 0;border-top:1px solid var(--subline);display:grid;gap:5px;min-width:0}
+.guest-result-row .spaced{display:flex;align-items:center;flex-wrap:wrap;gap:6px;min-width:0}
+.guest-result-row .meter{margin:0}
+.guest-result-row strong{min-width:0;overflow-wrap:break-word}
+@media(max-width:650px){
+ .shared-invite .copy-row{grid-template-columns:1fr}
+ .shared-invite .copy-row .btn{width:100%}
+ .guest-next{display:grid;grid-template-columns:1fr}
+ .guest-next .btn{width:100%;justify-content:center}
+ .guest-results{scroll-margin-top:76px}
+}

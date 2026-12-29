@@ -2,7 +2,7 @@ import { BadRequestException, Body, ConflictException, Controller, Delete, Get, 
 import type { Request } from 'express';
 import { Prisma, ParticipantRole, MemberRole } from '@prisma/client';
 import { DateTime } from 'luxon';
-import { createHmac, timingSafeEqual, randomUUID } from 'node:crypto';
+import { createHmac, createHash, timingSafeEqual, randomUUID } from 'node:crypto';
 import { z } from 'zod';
 import { AuthModule, AuthService, Account } from './auth.module';
 import { PrismaService } from './prisma.service';
@@ -15,7 +15,7 @@ const createSchema=z.object({
   title:z.string().trim().min(1,'Введите название встречи.').max(100),
   group:z.string().trim().max(60).optional().default(''),
   groupId:uuid.nullish(),note:z.string().trim().max(300).optional().default(''),
-  guests:z.array(name).min(1,'Добавьте хотя бы одного гостя.').max(15),
+  guests:z.array(name).min(1,'Добавьте хотя бы одного гостя.').max(50),
   zone:z.string().min(1).max(70),
   slots:z.array(z.object({date:z.string().regex(/^\d{4}-\d{2}-\d{2}$/),start:z.string().regex(/^([01]\d|2[0-3]):[0-5]\d$/),end:z.string().regex(/^([01]\d|2[0-3]):[0-5]\d$/)})).min(1).max(12)
 });
@@ -47,17 +47,25 @@ function rank(m:Meeting){
   const slots=m.slots.map(s=>({id:s.id,count:m.participants.filter(p=>p.vote?.choices.some(c=>c.slotId===s.id)).length}));
   return {answered,total,complete:answered===total,slots};
 }
-function signature(id:string){
+function signature(id:string,domain='ritm-guest-v1:'){
  const key=process.env.INVITE_SECRET;
  if(!key||key.length<32)throw Error('INVITE_SECRET must contain at least 32 characters');
- return createHmac('sha256',key).update('ritm-guest-v1:'+id).digest('base64url');
+ return createHmac('sha256',key).update(domain+id).digest('base64url');
 }
 const tokenFor=(id:string)=>id+'.'+signature(id);
-function inviteId(token:string|undefined){
+function inviteId(token:string|undefined,domain='ritm-guest-v1:'){
  if(!token)throw noInvite();const [id,sig,...rest]=token.split('.');
  if(rest.length||!uuid.safeParse(id).success||!sig||!/^[A-Za-z0-9_-]{43}$/.test(sig))throw noInvite();
- const expected=signature(id);if(!timingSafeEqual(Buffer.from(sig),Buffer.from(expected)))throw noInvite();return id;
+ const expected=signature(id,domain);if(!timingSafeEqual(Buffer.from(sig),Buffer.from(expected)))throw noInvite();return id;
 }
+const SHARE_DOMAIN='ritm-share-v1:';
+const shareTokenFor=(id:string)=>id+'.'+signature(id,SHARE_DOMAIN);
+const claimSchema=z.object({participantId:uuid});
+const resetSchema=z.object({clearResponse:z.literal(true)});
+function shareToken(req:Request){const value=req.headers.authorization;return typeof value==='string'&&value.startsWith('Share ')?value.slice(6):undefined}
+function browserKey(req:Request){const key=req.headers['x-ritm-claim'];if(typeof key!=='string'||!/^[a-f0-9]{64}$/.test(key))throw new BadRequestException('Не удалось сохранить личность гостя в браузере.');return key}
+function hashClaim(meetingId:string,key:string){return createHash('sha256').update('ritm-claim-v1:'+meetingId+':'+key).digest('hex')}
+const activeInvite=(p:Meeting['participants'][number])=>!!(p.invite&&!p.invite.revokedAt&&p.invite.expiresAt>new Date());
 function guestToken(req:Request){const value=req.headers.authorization;return typeof value==='string'&&value.startsWith('Guest ')?value.slice(6):undefined}
 @Injectable()
 export class MeetingsService {
@@ -69,9 +77,10 @@ export class MeetingsService {
    for(const p of participants)if(p.vote){votes[p.id]=p.vote.choices.map(c=>c.slotId);if(p.role===ParticipantRole.GUEST)recurring[p.id]=p.vote.remember}
    return {
     id:m.id,title:m.title,host:host.name,hostId:host.id,group:m.company?.name||'',groupId:m.companyId,note:m.note,zone:m.zone,
-    participants:participants.map(p=>({id:p.id,name:p.name})),slots:m.slots.map(slotView),createdAt:m.createdAt.toISOString(),votes,recurring,suggestions:{},
+    participants:participants.map(p=>({id:p.id,name:p.name,claimed:!!p.claimHash})),slots:m.slots.map(slotView),createdAt:m.createdAt.toISOString(),votes,recurring,suggestions:{},
     confirmed:m.confirmedSlotId&&m.confirmedAt?{slotId:m.confirmedSlotId,at:m.confirmedAt.toISOString()}:null,
-    invites:participants.filter(p=>p.invite&&!p.invite.revokedAt&&p.invite.expiresAt>DateTime.now().toJSDate()).map(p=>({participantId:p.id,name:p.name,token:tokenFor(p.invite!.id),expiresAt:p.invite!.expiresAt.toISOString()}))
+    shareToken:participants.some(activeInvite)?shareTokenFor(m.sharedInviteId):null,
+    invites:participants.filter(activeInvite).map(p=>({participantId:p.id,name:p.name,claimed:!!p.claimHash,token:tokenFor(p.invite!.id),expiresAt:p.invite!.expiresAt.toISOString()}))
    };
  }
  private async ownerMeeting(tx:Tx,ownerId:string,id:string){
@@ -121,9 +130,9 @@ export class MeetingsService {
     const host=meeting.participants.find(p=>p.role===ParticipantRole.HOST)!;
     await tx.vote.create({data:{participantId:host.id,choices:{create:meeting.slots.map(s=>({slotId:s.id}))}}});
     const expiresAt=new Date(Math.max(Date.now()+7*86400000,...slots.map(s=>s.endAt.getTime()+7*86400000)));
-    for(const p of meeting.participants.filter(p=>p.role===ParticipantRole.GUEST))await tx.guestInvite.create({data:{participantId:p.id,expiresAt}});
+    await tx.guestInvite.createMany({data:meeting.participants.filter(p=>p.role===ParticipantRole.GUEST).map(p=>({participantId:p.id,expiresAt}))});
     return this.ownerView(await this.ownerMeeting(tx,user.id,meeting.id));
-  });
+  },{timeout:15000});
  }
  private async replaceVote(tx:Tx,m:Meeting,participantId:string,raw:unknown){
    const input=parse(voteSchema,raw);
@@ -166,6 +175,60 @@ export class MeetingsService {
     return this.ownerView(await this.ownerMeeting(tx,user.id,meetingId));
    });
  }
+ async rotateShare(user:Account,id:string){
+   return this.db.$transaction(async tx=>{
+     await this.lock(tx,id,user.id);const m=await this.ownerMeeting(tx,user.id,id);
+     if(m.confirmedSlotId)throw new ConflictException('Встреча уже подтверждена.');
+     await tx.meeting.update({where:{id},data:{sharedInviteId:randomUUID()}});
+     return this.ownerView(await this.ownerMeeting(tx,user.id,id));
+   });
+ }
+ async resetParticipant(user:Account,id:string,participantId:string,raw:unknown){
+   parse(resetSchema,raw);
+   return this.db.$transaction(async tx=>{
+     await this.lock(tx,id,user.id);const m=await this.ownerMeeting(tx,user.id,id);
+     if(m.confirmedSlotId)throw new ConflictException('Встреча уже подтверждена.');
+     const p=m.participants.find(p=>p.id===participantId&&p.role===ParticipantRole.GUEST);
+     if(!p)throw noMeeting();
+     await tx.vote.deleteMany({where:{participantId}});
+     await tx.meetingParticipant.update({where:{id:participantId},data:{claimHash:null}});
+     const expiresAt=new Date(Math.max(Date.now()+7*86400000,...m.slots.map(s=>s.endAt.getTime()+7*86400000)));
+     await tx.guestInvite.upsert({where:{participantId},create:{participantId,expiresAt},update:{id:randomUUID(),expiresAt,revokedAt:null}});
+     return this.ownerView(await this.ownerMeeting(tx,user.id,id));
+   });
+ }
+ private async sharedMeeting(tx:Tx,shareId:string){
+   const m=await tx.meeting.findFirst({where:{sharedInviteId:shareId,deletedAt:null},include:listInclude});
+   if(!m||!m.participants.some(activeInvite))throw noInvite();return m;
+ }
+ private shareView(m:Meeting,key:string){
+   const claimed=m.participants.find(p=>p.role===ParticipantRole.GUEST&&p.claimHash===hashClaim(m.id,key));
+   if(claimed&&activeInvite(claimed))return {kind:'claimed' as const,guestToken:tokenFor(claimed.invite!.id)};
+   const host=m.participants.find(p=>p.role===ParticipantRole.HOST)!;
+   const confirmed=m.confirmedSlotId?m.slots.find(s=>s.id===m.confirmedSlotId):null;
+   // A group link intentionally reveals names and claim status, never individual availability or guest credentials.
+   return {kind:'choose' as const,title:m.title,host:host.name,group:m.company?.name||'',zone:m.zone,
+     participants:m.participants.filter(p=>p.role===ParticipantRole.GUEST).map(p=>({id:p.id,name:p.name,available:!m.confirmedSlotId&&!p.claimHash&&!p.vote&&activeInvite(p),answered:!!p.vote})),
+     answered:rank(m).answered,total:m.participants.length,confirmed:confirmed?slotView(confirmed):null};
+ }
+ async share(token:string|undefined,key:string){
+   const id=inviteId(token,SHARE_DOMAIN);return this.shareView(await this.sharedMeeting(this.db,id),key);
+ }
+ async claim(token:string|undefined,key:string,raw:unknown){
+   const shareId=inviteId(token,SHARE_DOMAIN),input=parse(claimSchema,raw);
+   return this.db.$transaction(async tx=>{
+     const before=await this.sharedMeeting(tx,shareId);await this.lock(tx,before.id);
+     const m=await this.sharedMeeting(tx,shareId),hash=hashClaim(m.id,key);
+     const existing=m.participants.find(p=>p.claimHash===hash);
+     if(existing){if(existing.id!==input.participantId)throw new ConflictException('Этот браузер уже привязан к другому имени.');return this.shareView(m,key);}
+     if(m.confirmedSlotId)throw new ConflictException('Встреча уже подтверждена.');
+     const p=m.participants.find(p=>p.id===input.participantId&&p.role===ParticipantRole.GUEST);
+     if(!p||!activeInvite(p))throw noInvite();
+     if(p.claimHash||p.vote)throw new ConflictException('Это имя уже занято. Если это ваше имя, попросите организатора прислать персональную ссылку.');
+     await tx.meetingParticipant.update({where:{id:p.id},data:{claimHash:hash}});
+     return this.shareView(await this.sharedMeeting(tx,shareId),key);
+   });
+ }
  private async guestInvite(tx:Tx,id:string){
    const inv=await tx.guestInvite.findUnique({where:{id},include:{participant:true}});
    if(!inv||inv.revokedAt||inv.expiresAt<=new Date()||inv.participant.role!==ParticipantRole.GUEST)throw noInvite();
@@ -189,6 +252,7 @@ export class MeetingsService {
   const host=m.participants.find(person=>person.role===ParticipantRole.HOST)!;
   return {id:m.id,title:m.title,host:host.name,group:m.company?.name||'',note:m.note,zone:m.zone,
    participant:{id:p.id,name:p.name},slots:m.slots.map(slotView),choices:p.vote?.choices.map(c=>c.slotId)||suggested||[],answered:!!p.vote,remember:p.vote?.remember??(suggested!==null),suggested:suggested!==null,
+   results:(p.vote||m.confirmedSlotId)?rank(m):null,
    confirmed:m.confirmedSlotId&&m.confirmedAt?{slotId:m.confirmedSlotId,at:m.confirmedAt.toISOString()}:null};
  }
  async guest(token:string|undefined){
@@ -211,6 +275,10 @@ export class MeetingsController{
  @Put('meetings/:id/vote') async ownerVote(@Req() req:Request,@Param('id') rawId:string,@Body() raw:unknown){return this.service.ownerVote(await this.auth.require(req),parse(uuid,rawId),raw)}
  @Post('meetings/:id/confirm') async confirm(@Req() req:Request,@Param('id') rawId:string,@Body() raw:unknown){return this.service.confirm(await this.auth.require(req),parse(uuid,rawId),raw)}
  @Post('meetings/:id/invites/:participantId/rotate') async rotate(@Req() req:Request,@Param('id') rawId:string,@Param('participantId') rawParticipant:string){return this.service.rotateInvite(await this.auth.require(req),parse(uuid,rawId),parse(uuid,rawParticipant))}
+ @Post('meetings/:id/share/rotate') async rotateShare(@Req() req:Request,@Param('id') rawId:string){return this.service.rotateShare(await this.auth.require(req),parse(uuid,rawId))}
+ @Post('meetings/:id/invites/:participantId/reset') async reset(@Req() req:Request,@Param('id') rawId:string,@Param('participantId') rawParticipant:string,@Body() raw:unknown){return this.service.resetParticipant(await this.auth.require(req),parse(uuid,rawId),parse(uuid,rawParticipant),raw)}
+ @Get('share') async share(@Req() req:Request){return this.service.share(shareToken(req),browserKey(req))}
+ @Post('share/claim') async claim(@Req() req:Request,@Body() raw:unknown){return this.service.claim(shareToken(req),browserKey(req),raw)}
  @Delete('meetings/:id') async remove(@Req() req:Request,@Param('id') rawId:string){return this.service.remove(await this.auth.require(req),parse(uuid,rawId))}
  @Get('guest') async guest(@Req() req:Request){return this.service.guest(guestToken(req))}
  @Put('guest/vote') async guestVote(@Req() req:Request,@Body() raw:unknown){return this.service.guestVote(guestToken(req),raw)}

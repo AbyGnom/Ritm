@@ -4,15 +4,16 @@
  'use strict';
  const base=document.querySelector('meta[name=ritm-backend]')?.content;
  const active=base==='/api/v1';
- async function request(path,{method='GET',body,token}={}){
+ async function request(path,{method='GET',body,token,share,claimKey}={}){
   if(!active)throw Error('Серверный режим недоступен.');
   const headers={Accept:'application/json'};
   if(body!==undefined)headers['Content-Type']='application/json';
   if(token)headers.Authorization='Guest '+token;
+  if(share){headers.Authorization='Share '+share;headers['X-Ritm-Claim']=claimKey}
   let res;try{res=await fetch(base+path,{method,headers,body:body===undefined?undefined:JSON.stringify(body),credentials:'same-origin',cache:'no-store'})}catch{throw Error('Сервер недоступен. Проверьте подключение и повторите попытку.')}
   let data;try{data=await res.json()}catch{throw Error('Сервер вернул неизвестный ответ.')}
   if(!res.ok){const error=new Error(Array.isArray(data.message)?data.message.join(' '):(data.message||'Запрос не выполнен.'));error.status=res.status;throw error}
   return data;
  }
- window.RitmBackend={active,me:()=>request('/auth/me'),register:body=>request('/auth/register',{method:'POST',body}),login:body=>request('/auth/login',{method:'POST',body}),logout:()=>request('/auth/logout',{method:'POST',body:{}}),workspace:()=>request('/workspace'),create:body=>request('/meetings',{method:'POST',body}),vote:(id,choices)=>request('/meetings/'+encodeURIComponent(id)+'/vote',{method:'PUT',body:{choices}}),confirm:(id,slotId,allowPartial)=>request('/meetings/'+encodeURIComponent(id)+'/confirm',{method:'POST',body:{slotId,allowPartial}}),rotate:(id,participantId)=>request('/meetings/'+encodeURIComponent(id)+'/invites/'+encodeURIComponent(participantId)+'/rotate',{method:'POST',body:{}}),remove:id=>request('/meetings/'+encodeURIComponent(id),{method:'DELETE'}),guest:token=>request('/guest',{token}),guestVote:(token,choices,remember)=>request('/guest/vote',{method:'PUT',token,body:{choices,remember}})};
+ window.RitmBackend={active,me:()=>request('/auth/me'),register:body=>request('/auth/register',{method:'POST',body}),login:body=>request('/auth/login',{method:'POST',body}),logout:()=>request('/auth/logout',{method:'POST',body:{}}),workspace:()=>request('/workspace'),create:body=>request('/meetings',{method:'POST',body}),vote:(id,choices)=>request('/meetings/'+encodeURIComponent(id)+'/vote',{method:'PUT',body:{choices}}),confirm:(id,slotId,allowPartial)=>request('/meetings/'+encodeURIComponent(id)+'/confirm',{method:'POST',body:{slotId,allowPartial}}),rotate:(id,participantId)=>request('/meetings/'+encodeURIComponent(id)+'/invites/'+encodeURIComponent(participantId)+'/rotate',{method:'POST',body:{}}),rotateShare:id=>request('/meetings/'+encodeURIComponent(id)+'/share/rotate',{method:'POST',body:{}}),resetParticipant:(id,participantId)=>request('/meetings/'+encodeURIComponent(id)+'/invites/'+encodeURIComponent(participantId)+'/reset',{method:'POST',body:{clearResponse:true}}),share:(share,claimKey)=>request('/share',{share,claimKey}),claim:(share,claimKey,participantId)=>request('/share/claim',{method:'POST',share,claimKey,body:{participantId}}),remove:id=>request('/meetings/'+encodeURIComponent(id),{method:'DELETE'}),guest:token=>request('/guest',{token}),guestVote:(token,choices,remember)=>request('/guest/vote',{method:'PUT',token,body:{choices,remember}})};
 })();

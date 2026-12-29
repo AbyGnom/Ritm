@@ -82,6 +82,7 @@ model CompanyMember {
 model Meeting {
   id              String               @id @default(uuid()) @db.Uuid
   ownerId         String               @db.Uuid
+  sharedInviteId  String               @unique @default(dbgenerated("gen_random_uuid()")) @db.Uuid
   owner           User                 @relation(fields: [ownerId], references: [id])
   companyId       String?              @db.Uuid
   company         Company?             @relation(fields: [companyId], references: [id])
@@ -128,7 +129,9 @@ model MeetingParticipant {
   role            ParticipantRole
   vote            Vote?
   invite          GuestInvite?
+  claimHash       String?
   @@unique([meetingId, nameKey])
+  @@unique([meetingId, claimHash])
   @@index([userId])
 }
 
