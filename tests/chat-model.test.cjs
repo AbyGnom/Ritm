@@ -1,0 +1,18 @@
+const assert=require('node:assert/strict'),Chat=require('../js/chat-model.js');
+const store=new Map(),storage={get length(){return store.size},key(i){return [...store.keys()][i]??null},getItem(k){return store.get(k)??null},setItem(k,v){store.set(k,String(v))}};
+const a={id:'a-company',host:'Илья',guests:['Катя','Мария']},b={id:'b-company',host:'Илья',guests:['Катя']};
+const [host,guest]=Chat.members(a);
+storage.setItem('ritm.mvp.v1','{"existing":true}');
+assert.deepEqual(Chat.read(storage,a.id),[]);
+const m1=Chat.send(storage,a,host.key,' Привет! '),m2=Chat.send(storage,a,guest.key,'Привет!\nКак дела?'),m3=Chat.send(storage,b,host.key,'Другая компания');
+assert.notEqual(m1.id,m2.id);assert.equal(m1.text,'Привет!');assert.equal(m2.text,'Привет!\nКак дела?');assert.equal(m2.author,'Катя');
+assert.deepEqual(new Set(Chat.read(storage,a.id).map(m=>m.id)),new Set([m1.id,m2.id]));assert.deepEqual(Chat.read(storage,b.id),[m3]);assert.equal(storage.getItem('ritm.mvp.v1'),'{"existing":true}');
+assert.throws(()=>Chat.send(storage,a,'foreign','a'),/Выберите участника/);
+assert.throws(()=>Chat.send(storage,a,host.key,'   '),/Введите сообщение/);
+assert.throws(()=>Chat.send(storage,a,host.key,'x'.repeat(Chat.MAX_LENGTH+1)),/длиннее/);
+assert.throws(()=>Chat.read(storage,'invalid:company'),/Компания не найдена/);
+storage.setItem(Chat.prefix(a.id)+'bad','not json');storage.setItem(Chat.prefix(a.id)+'foreign',JSON.stringify({...m3,id:'foreign'}));
+assert.equal(Chat.read(storage,a.id).length,2);
+assert.throws(()=>Chat.send({...storage,setItem(){throw Error('Storage quota')}},a,host.key,'not saved'),/Storage quota/);
+assert.equal(Chat.read(storage,a.id).length,2);
+console.log('PASS chat: independent company history, distinct authors and messages, validation, malformed storage and save failure');

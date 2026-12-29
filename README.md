@@ -85,3 +85,8 @@
 - The ECG advances with every displayed hook/flip pose instead of jumping between 80 ms mesh updates.
 - The GPU reads a compact per-ring displacement and energy texture; the original Blender mesh, normals, lighting, and pulse shape are preserved. CPU fallback still uses the same displaced vertices.
 - The hook overlay requests the same GPU preference as the main scene; the pulse clock continues through the notification and resumes without resetting.
+
+### 0.12.0
+- A company has its own text chat alongside membership and meeting history. Open it from Companies or a saved meeting.
+- Text messages, sender, and date are stored only in the current browser. The demo identity selector lets you switch between saved members, and storage events synchronize same-origin tabs without replacing the draft. No server, real authentication, simulated incoming messages, or cross-device delivery has been added.
+- The local adapter saves messages independently of meeting state and of one another, validates input and isolates company histories; the UI uses text-only rendering. It can later be replaced with a server-backed adapter.
