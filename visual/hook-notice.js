@@ -28,9 +28,9 @@ export function preload(){
 }
 export function makeStage(){
  const canvas=document.createElement('canvas');canvas.className='hook-notice-canvas';canvas.setAttribute('aria-hidden','true');
- const context=canvas.getContext('webgl2',{alpha:true,antialias:true,powerPreference:'low-power',premultipliedAlpha:true});
+ const context=canvas.getContext('webgl2',{alpha:true,antialias:true,powerPreference:'high-performance',premultipliedAlpha:true});
  if(!context)throw Error('WebGL2 unavailable');
- const renderer=new T.WebGLRenderer({canvas,context,alpha:true,antialias:true,powerPreference:'low-power'});
+ const renderer=new T.WebGLRenderer({canvas,context,alpha:true,antialias:true,powerPreference:'high-performance'});
  renderer.setClearColor(0,0);renderer.outputColorSpace=T.SRGBColorSpace;renderer.toneMapping=T.ACESFilmicToneMapping;renderer.toneMappingExposure=.92;renderer.setPixelRatio(Math.min(1.25,window.devicePixelRatio||1));
  const scene=new T.Scene(),camera=new T.OrthographicCamera(0,1,0,-1,.1,2200);camera.position.z=1100;
  const pixels=new Float32Array(128*64*4);

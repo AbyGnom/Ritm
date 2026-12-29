@@ -36,7 +36,7 @@ function studio(renderer){
  source.mapping=T.EquirectangularReflectionMapping;source.needsUpdate=true;
  const pmrem=new T.PMREMGenerator(renderer),env=pmrem.fromEquirectangular(source);source.dispose();pmrem.dispose();return env;
 }
-function makeMesh(info,index){
+function makeMesh(info,index,ringTexture){
  const rest=bytes(info.positions),norm=bytes(info.normals),sides=info.sides;
  const positions=new Float32Array(rest),normals=new Float32Array(norm),colors=new Float32Array(positions.length).fill(1);
  const tris=new Uint32Array((R-1)*sides*6);
@@ -50,15 +50,27 @@ function makeMesh(info,index){
  g.setAttribute('normal',new T.BufferAttribute(normals,3));
  g.setAttribute('color',new T.BufferAttribute(colors,3).setUsage(T.DynamicDrawUsage));
  g.setIndex(new T.BufferAttribute(tris,1));
- const pulseAttribute=new T.BufferAttribute(new Float32Array(positions.length/3),1).setUsage(T.DynamicDrawUsage);g.setAttribute('aPulse',pulseAttribute);
+ // The mesh is an unchanged series of rings. Upload a single compact RGB
+ // displacement/energy texel per ring instead of rewriting 108k vertices
+ // and their colors every frame, especially when the hook also renders.
+ const ringUV=new Float32Array(positions.length/3);
+ for(let i=0;i<R;i++)ringUV.fill((i+.5)/R,i*sides,(i+1)*sides);
+ g.setAttribute('aRing',new T.BufferAttribute(ringUV,1));
  const m=new T.MeshPhysicalMaterial({
   color:index?0xc98b5b:0xd6ddd9,metalness:index?.94:.98,roughness:index?.25:.205,
   envMapIntensity:1.05,clearcoat:.10,clearcoatRoughness:.21,vertexColors:true,
   side:T.FrontSide
  });
- if(index){m.onBeforeCompile=shader=>{shader.vertexShader='attribute float aPulse; varying float vPulse;\n'+shader.vertexShader.replace('#include <begin_vertex>','#include <begin_vertex>\nvPulse = aPulse;');shader.fragmentShader='varying float vPulse;\n'+shader.fragmentShader.replace('#include <emissivemap_fragment>','#include <emissivemap_fragment>\ntotalEmissiveRadiance += vec3(1.0,0.31,0.045)*pow(clamp(vPulse,0.0,1.3),2.0)*2.1;');};m.customProgramCacheKey=()=> 'pulse-copper-v2';}
+ m.onBeforeCompile=shader=>{
+  shader.uniforms.uRingState={value:ringTexture};
+  shader.vertexShader='uniform sampler2D uRingState; attribute float aRing; '+(index?'varying float vPulse;':'')+'\n'+shader.vertexShader
+   .replace('#include <color_vertex>','#include <color_vertex>\nvec3 ringState = texture2D(uRingState, vec2(aRing, 0.5)).rgb;\nvColor.rgb *= vec3(1.0) + ringState.b * '+(index?'vec3(0.24, 0.06, -0.12)':'vec3(0.075, 0.025, -0.025)')+';')
+   .replace('#include <begin_vertex>','#include <begin_vertex>\ntransformed.yz += ringState.rg;'+(index?'\nvPulse = ringState.b;':''));
+  if(index)shader.fragmentShader='varying float vPulse;\n'+shader.fragmentShader.replace('#include <emissivemap_fragment>','#include <emissivemap_fragment>\ntotalEmissiveRadiance += vec3(1.0,0.31,0.045)*pow(clamp(vPulse,0.0,1.3),2.0)*2.1;');
+ };
+ m.customProgramCacheKey=()=>index?'pulse-ring-copper-v3':'pulse-ring-silver-v3';
  const mesh=new T.Mesh(g,m);mesh.frustumCulled=false;
- return {mesh,rest,normals,sides,positions,colors,index,pulseAttribute};
+ return {mesh,rest,normals,sides,positions,index};
 }
 function rendererGL(canvas,scene){
  let renderer=null,env=null;
@@ -147,7 +159,10 @@ function setup(){
  const railNav=document.querySelector('.pulse-rail'),rail=[...railNav.querySelectorAll('[data-pulse-go]')];
  const sends=[...story.querySelectorAll('[data-pulse-send]')], track=story.querySelector('.pulse-chapters');
  const scene=new T.Scene(),group=new T.Group();scene.add(group);
- const meshes=data.meshes.map(makeMesh);for(const p of meshes)group.add(p.mesh);
+ const ringState=new Float32Array(R*4);
+ const ringTexture=new T.DataTexture(ringState,R,1,T.RGBAFormat,T.FloatType);
+ ringTexture.minFilter=ringTexture.magFilter=T.NearestFilter;ringTexture.generateMipmaps=false;ringTexture.needsUpdate=true;
+ const meshes=data.meshes.map((m,i)=>makeMesh(m,i,ringTexture));for(const p of meshes)group.add(p.mesh);
  story.dataset.meshVertices=meshes.reduce((n,m)=>n+m.positions.length/3,0);
  let driver=null;
  const forceCPU=new URLSearchParams(location.search).get('render')==='cpu';
@@ -159,7 +174,7 @@ function setup(){
  let w=1,h=1,target=0,current=0,lastStamp=0,lastDraw=0,clock=0,raf=0,dead=false,visible=true,frameCount=0,clickCount=0,lastTheme='',dirty=true;
  let mouseX=0,mouseY=0,goalX=0,goalY=0,hoverIndex=-1,hoverTarget=-1,hoverStrength=0;
  const pulses=[],energy=new Float32Array(R),projected=new Float32Array(R*2);
- const dxs=new Float32Array(R),dzs=new Float32Array(R),scales=new Float32Array(R);
+ const dxs=new Float32Array(R),dzs=new Float32Array(R);
  const mascot=createMascot(scene,camera,story,driver.kind,lookupAt,centers,dxs,dzs);
  let scrollEnergy=0,previousProgress=0,canvasTop=0,contactHold=0,hookDriving=false;
  function isMotion(){return window.RitmMotion?.enabled()!==false}
@@ -273,25 +288,21 @@ function setup(){
    }
    const hover=on&&hoverIndex>=0?Math.exp(-Math.pow((i-hoverIndex)/26,2))*hoverStrength:0;
    const altitude=centers[off+1]+1.6,peak=clamp((Math.abs(altitude)-.20)/2,0,1);
-   scales[i]=1;
    dxs[i]=on?altitude*(beat*.30+wave*.15+strike*.22+scrollEnergy*.14-.08):0;
    dzs[i]=on?peak*(wave*.17+strike*.17+hover*.035):0;
    const contact=1-contactHold*Math.exp(-Math.pow((d-13.78)/.52,4));dxs[i]*=contact;dzs[i]*=contact;
    energy[i]=Math.min(1.8,wave*1.30+strike+hover*.24+beat*.12);
   }
-  for(const m of meshes){
-   const {positions,rest,colors,sides,index,pulseAttribute}=m;
-   for(let i=0;i<R;i++){
-    const off=i*3,cx=centers[off],cy=centers[off+1],cz=centers[off+2],rad=scales[i],dx=dxs[i],dz=dzs[i],e=energy[i];
-    for(let j=0;j<sides;j++){
-     const v=(i*sides+j)*3;
-     positions[v]=cx+(rest[v]-cx)*rad;
-     positions[v+1]=cy+(rest[v+1]-cy)*rad+dx;
-     positions[v+2]=cz+(rest[v+2]-cz)*rad+dz;
-     colors[v]=1+e*(index?.24:.075);colors[v+1]=1+e*(index?.06:.025);colors[v+2]=1-e*(index?.12:.025);pulseAttribute.array[i*sides+j]=e;
+  if(driver.kind.startsWith('webgl')){
+   for(let i=0;i<R;i++){const o=i*4;ringState[o]=dxs[i];ringState[o+1]=dzs[i];ringState[o+2]=energy[i];ringState[o+3]=1}
+   ringTexture.needsUpdate=true;
+  }else{
+   // Canvas fallback still projects the very same displaced Blender vertices.
+   for(const {positions,rest,sides} of meshes){
+    for(let i=0;i<R;i++)for(let j=0;j<sides;j++){
+     const v=(i*sides+j)*3;positions[v]=rest[v];positions[v+1]=rest[v+1]+dxs[i];positions[v+2]=rest[v+2]+dzs[i];
     }
    }
-   m.mesh.geometry.attributes.position.needsUpdate=true;m.mesh.geometry.attributes.color.needsUpdate=true;pulseAttribute.needsUpdate=true;
   }
   for(let i=pulses.length-1;i>=0;i--)if(t-pulses[i].time>4.1)pulses.splice(i,1)
  }
@@ -374,23 +385,27 @@ function setup(){
   const screen=p=>{camera.updateMatrixWorld(true);const q=p.clone().project(camera),r=canvas.getBoundingClientRect();return {x:r.left+(q.x+1)*r.width*.5,y:r.top+(1-q.y)*r.height*.5}};
   function metrics(){const a=token.anchorWorld(),p=screen(a),top=screen(a.clone().add(new T.Vector3(0,token.bodyScale(),0)));return {x:p.x,feet:p.y,bodySize:Math.abs(p.y-top.y)}}
   const initial=metrics();if(initial.x<15||initial.x>innerWidth-15||initial.feet<40||initial.feet>innerHeight+30){token.end();return null}
-  hookDriving=true;cancelAnimationFrame(raf);raf=0;let previous=performance.now(),lastMesh=0;const initialScroll=window.scrollY;
+  hookDriving=true;cancelAnimationFrame(raf);raf=0;let previous=lastStamp||performance.now();const initialScroll=window.scrollY;
   return {prep:token.prep,recover:token.recover,kind:token.kind,metrics,
    sample(stageName,t,u){
     if(!token.valid()||dead||Math.abs(window.scrollY-initialScroll)>24)return null;
-    const time=performance.now(),dt=Math.min(.09,(time-previous)/1000);previous=time;
+    const time=performance.now(),dt=clamp((time-previous)/1000,0,.08);previous=time;
     if(isMotion())clock+=dt;
-    view();if(!lastMesh||time-lastMesh>80){update3D();lastMesh=time}token.sample(stageName,t,u);
+    // One coherent clock and geometry update per displayed pose. Do not
+    // step the wave at 12.5 Hz while the Boss renders at a higher rate.
+    view();update3D();token.sample(stageName,t,u);
     driver.render(meshes,energy,document.documentElement.dataset.theme==='dark',mascot.isForeground());mascot.box(w,h);projectCenters();
+    story.dataset.tick=String(++frameCount);story.dataset.elapsed=clock.toFixed(2);story.dataset.waveD=(clock*7.5+current*CH*.28).toFixed(2);
+    story.dataset.pulseAmplitude=Math.max(...dxs).toFixed(3);
     return screen(token.palmWorld())
    },
-   end(){token.end();hookDriving=false;lastStamp=0;invalidate()}
+   end(){token.end();hookDriving=false;lastStamp=previous;lastDraw=previous;invalidate()}
   }
  }
  active={theme:invalidate,beginHook,destroy(){
   dead=true;cancelAnimationFrame(raf);resize.disconnect();inview.disconnect();window.removeEventListener('scroll',scroll);window.removeEventListener('pointermove',move);window.removeEventListener('pointerdown',click);document.removeEventListener('visibilitychange',visibility);document.removeEventListener('ritm:motion',modeChange);
   for(const send of sends){send.removeEventListener('click',keyboardSend);clearTimeout(send._timeout)}for(const go of rail)go.removeEventListener('click',jumpClick);window.removeEventListener('keydown',keyNavigate);window.removeEventListener('resize',fit);window.visualViewport?.removeEventListener('resize',fit);track.removeEventListener('focusin',focusChapter);story.removeEventListener('wheel',horizontalWheel);canvas.removeEventListener('webglcontextlost',contextLost);
-  story.removeEventListener('ritm:mascot-ready',invalidate);document.removeEventListener('ritm:mascot-asset',invalidate);backup.remove();mascot.destroy();for(const p of meshes){p.mesh.geometry.dispose();p.mesh.material.dispose()}driver.dispose();
+  story.removeEventListener('ritm:mascot-ready',invalidate);document.removeEventListener('ritm:mascot-asset',invalidate);backup.remove();mascot.destroy();ringTexture.dispose();for(const p of meshes){p.mesh.geometry.dispose();p.mesh.material.dispose()}driver.dispose();
  }};
  fit();document.fonts?.ready.then(()=>{if(!dead)fit()})
 }

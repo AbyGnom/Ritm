@@ -80,3 +80,8 @@
 - Text inputs no longer tint on hover; actual pointer/keyboard focus gradually draws the copper signal and changes the fill.
 - A single resolved motion preference controls UI transitions. The system reduced-motion default retains gentle feedback; explicitly enabling animation in the header opts into the full motion, and switching off disables it.
 - More perceptible navigation and menu reveals, with a fallback if native page transitions cannot start.
+
+### 0.11.9
+- The ECG advances with every displayed hook/flip pose instead of jumping between 80 ms mesh updates.
+- The GPU reads a compact per-ring displacement and energy texture; the original Blender mesh, normals, lighting, and pulse shape are preserved. CPU fallback still uses the same displaced vertices.
+- The hook overlay requests the same GPU preference as the main scene; the pulse clock continues through the notification and resumes without resetting.
