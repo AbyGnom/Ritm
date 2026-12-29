@@ -15,7 +15,7 @@ class IntegrationsService implements OnModuleInit,OnModuleDestroy{
  private telegram?:TelegramRunner;private discord?:DiscordRunner;
  constructor(private db:PrismaService,private engine:BotEngine){}
  onModuleInit(){
-  if(process.env.TELEGRAM_BOT_TOKEN){this.telegram=new TelegramRunner(process.env.TELEGRAM_BOT_TOKEN,this.engine);this.telegram.start()}
+  if(process.env.TELEGRAM_BOT_TOKEN&&process.env.TELEGRAM_BOT_POLLING!=='off'){this.telegram=new TelegramRunner(process.env.TELEGRAM_BOT_TOKEN,this.engine);this.telegram.start()}
   if(process.env.DISCORD_BOT_TOKEN){this.discord=new DiscordRunner(process.env.DISCORD_BOT_TOKEN,process.env.DISCORD_TEST_GUILD_ID,this.engine);this.discord.start()}
  }
  onModuleDestroy(){this.telegram?.stop();this.discord?.stop()}

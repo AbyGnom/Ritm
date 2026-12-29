@@ -243,3 +243,13 @@ model IdentityCode {
   @@index([userId, provider, purpose])
   @@index([expiresAt])
 }
+
+// A signed Telegram launch can issue one session. Store no raw initData.
+model TelegramMiniProof {
+  proofHash String @id
+  userId String @db.Uuid
+  sessionHash String
+  expiresAt DateTime
+  createdAt DateTime @default(now())
+  @@index([expiresAt])
+}

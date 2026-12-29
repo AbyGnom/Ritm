@@ -10,6 +10,7 @@ import { name, nameKey, parse, uuid } from './validation';
 import {publishNotices} from './notices';
 import {companyIdentityTag} from './identity-tag';
 import {hasVerifiedIdentity} from './verified-identity';
+import {requireMini} from './telegram-mini';
 
 const listInclude = { company:true, slots:{orderBy:{startAt:'asc' as const}}, participants:{include:{vote:{include:{choices:true}},invite:true,accessRequests:{where:{decision:"pending"},include:{user:{select:{name:true,email:true,identities:{where:{verifiedAt:{not:null}},select:{provider:true,displayName:true,username:true}}}}},orderBy:{createdAt:"asc" as const}}},orderBy:{role:'desc' as const}} } satisfies Prisma.MeetingInclude;
 type Meeting = Prisma.MeetingGetPayload<{include:typeof listInclude}>;
@@ -448,6 +449,8 @@ export class MeetingsService {
 @Controller()
 export class MeetingsController{
  constructor(private readonly service:MeetingsService,private readonly auth:AuthService){}
+ @Post('mini/invite') async miniInvite(@Req() req:Request,@Body() raw:unknown){requireMini();const input=parse(z.object({code:z.string().max(64)}),raw);return this.service.botInvitation(await this.auth.require(req),input.code)}
+ @Post('mini/request') async miniRequest(@Req() req:Request,@Body() raw:unknown){requireMini();const input=parse(z.object({code:z.string().max(64),participantId:uuid}),raw);return this.service.botRequest(await this.auth.require(req),input.code,input.participantId)}
  @Get('workspace') async workspace(@Req() req:Request){return this.service.workspace(await this.auth.require(req))}
  @Post('meetings') async create(@Req() req:Request,@Body() raw:unknown){return this.service.create(await this.auth.require(req),raw)}
  @Put('meetings/:id/vote') async ownerVote(@Req() req:Request,@Param('id') rawId:string,@Body() raw:unknown){return this.service.ownerVote(await this.auth.require(req),parse(uuid,rawId),raw)}

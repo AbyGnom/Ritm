@@ -5,7 +5,8 @@ import { randomBytes, createHash, scrypt, timingSafeEqual } from 'node:crypto';
 import { z } from 'zod';
 import { PrismaService } from './prisma.service';
 import { name, parse } from './validation';
-import { consumeLoginCode } from './verified-identity';
+import { consumeLoginCode, identityActor, createProviderAccount } from './verified-identity';
+import { requireMini, validateMiniInitData } from './telegram-mini';
 
 const hash = (token: string) => createHash('sha256').update(token).digest('hex');
 const cookieName = 'ritm_session';
@@ -83,6 +84,45 @@ export class AuthService {
     const old=sessionCookie(req);if(old)await this.db.session.deleteMany({where:{tokenHash:hash(old)}});
     return this.issue(safeUser(user),res);
   }
+  async loginMini(req:Request,res:Response,raw:unknown){
+    requireMini();this.limit(req);
+    const input=parse(z.object({initData:z.string().min(1).max(16000),createAccount:z.boolean().default(false)}),raw);
+    const launch=validateMiniInitData(input.initData,process.env.TELEGRAM_BOT_TOKEN!);
+    const allow=process.env.TELEGRAM_MINI_APP_ALLOW_IDS?.split(',').map(x=>x.trim()).filter(Boolean);
+    if(allow?.length&&!allow.includes(launch.actor.id))throw new UnauthorizedException('Этот закрытый тест Mini App доступен только приглашённым участникам.');
+    const proofHash=hash('ritm-mini-proof:'+launch.proof);
+    let linked=await identityActor(this.db,launch.actor);
+    if(!linked?.verifiedAt){
+      if(await this.db.telegramMiniProof.findUnique({where:{proofHash}}))throw new UnauthorizedException('Запуск уже использован. Откройте приложение заново.');
+      if(!input.createAccount)return {kind:'needs-account' as const,name:launch.actor.name,startParam:launch.startParam};
+      linked=await createProviderAccount(this.db,launch.actor);
+    }
+    const user=safeUser(linked.user),old=sessionCookie(req),oldHash=old?hash(old):null;
+    const token=randomBytes(32).toString('base64url'),nextHash=hash(token);
+    // A replay from the same authenticated WebView is harmless. Another client
+    // cannot exchange a previously used Telegram launch for a fresh session.
+    const reuse=async()=>{
+      const proof=await this.db.telegramMiniProof.findUnique({where:{proofHash}});
+      const session=oldHash?await this.db.session.findUnique({where:{tokenHash:oldHash}}):null;
+      if(!proof||proof.sessionHash!==oldHash||proof.userId!==user.id||!session||session.userId!==user.id||session.expiresAt<=new Date())throw new UnauthorizedException('Этот запуск Telegram уже использован. Закройте и заново откройте приложение.');
+      return {kind:'account' as const,user,startParam:launch.startParam};
+    };
+    if(await this.db.telegramMiniProof.findUnique({where:{proofHash}}))return reuse();
+    try{
+      await this.db.$transaction(async tx=>{
+        // Prevent a concurrent unlink from issuing a session for a revoked actor.
+        await tx.$queryRaw`SELECT id FROM "User" WHERE id=${user.id}::uuid FOR UPDATE`;
+        const current=await tx.externalIdentity.findFirst({where:{id:linked!.id,userId:user.id,provider:'telegram',verifiedAt:{not:null}}});
+        if(!current)throw new UnauthorizedException('Подключение Telegram отозвано.');
+        await tx.telegramMiniProof.deleteMany({where:{expiresAt:{lt:new Date()}}});
+        await tx.telegramMiniProof.create({data:{proofHash,userId:user.id,sessionHash:nextHash,expiresAt:launch.expiresAt}});
+        await tx.session.create({data:{tokenHash:nextHash,userId:user.id,expiresAt:new Date(Date.now()+sessionMs)}});
+        if(oldHash)await tx.session.deleteMany({where:{tokenHash:oldHash}});
+      });
+    }catch(e){if(e instanceof Prisma.PrismaClientKnownRequestError&&e.code==='P2002')return reuse();throw e}
+    res.cookie(cookieName,token,{httpOnly:true,sameSite:'strict',secure:process.env.NODE_ENV==='production',path:'/',maxAge:sessionMs});
+    return {kind:'account' as const,user,startParam:launch.startParam};
+  }
   async logout(req: Request,res: Response) {
     await this.current(req);const token=sessionCookie(req);if(token)await this.db.session.deleteMany({where:{tokenHash:hash(token)}});
     res.clearCookie(cookieName,{httpOnly:true,sameSite:'strict',secure:process.env.NODE_ENV==='production',path:'/'});return {ok:true};
@@ -95,6 +135,7 @@ export class AuthController {
   @Post('register') async register(@Req() req:Request,@Res({passthrough:true}) res:Response,@Body() raw:unknown){return {user:await this.auth.register(req,res,raw)}}
   @Post('login') async login(@Req() req:Request,@Res({passthrough:true}) res:Response,@Body() raw:unknown){return {user:await this.auth.login(req,res,raw)}}
   @Post('external') async external(@Req() req:Request,@Res({passthrough:true}) res:Response,@Body() raw:unknown){return {user:await this.auth.loginExternal(req,res,raw)}}
+  @Post('telegram-mini') async mini(@Req() req:Request,@Res({passthrough:true}) res:Response,@Body() raw:unknown){return this.auth.loginMini(req,res,raw)}
   @Post('logout') async logout(@Req() req:Request,@Res({passthrough:true}) res:Response){return this.auth.logout(req,res)}
 }
 @Module({controllers:[AuthController],providers:[AuthService],exports:[AuthService]})

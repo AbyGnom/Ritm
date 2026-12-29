@@ -11,8 +11,9 @@ import { AuthModule } from './auth.module';
 import { MeetingsModule } from './meetings.module';
 import { CompaniesModule } from './companies.module';
 import { IntegrationsModule } from './integrations.module';
+import {miniEnabled} from './telegram-mini';
 @Controller()
-class HealthController { constructor(private readonly db:PrismaService){} @Get('health') async health(){try{await this.db.$queryRaw`SELECT 1`;return {ok:true,version:'0.3.0'}}catch{throw new ServiceUnavailableException('База данных недоступна.')}} }
+class HealthController { constructor(private readonly db:PrismaService){} @Get('health') async health(){try{await this.db.$queryRaw`SELECT 1`;return {ok:true,version:'0.3.1'}}catch{throw new ServiceUnavailableException('База данных недоступна.')}} }
 @Module({imports:[DatabaseModule,AuthModule,MeetingsModule,CompaniesModule,IntegrationsModule],controllers:[HealthController]})
 class AppModule{}
 async function bootstrap(){
@@ -34,9 +35,31 @@ async function bootstrap(){
    }
    next()
  });
+ // A public temporary QA tunnel must not expose the ordinary site or its
+ // unrelated signup/guest/chat APIs; use a separate database and allowlist.
+ if(process.env.TELEGRAM_MINI_APP_ONLY==='1'){
+   if(!miniEnabled()||!process.env.TELEGRAM_MINI_APP_ALLOW_IDS?.split(',').some(id=>/^\d+$/.test(id.trim())))throw Error('Mini-only pilot requires an explicit Telegram tester allowlist');
+   server.use((req:Request,res:Response,next:NextFunction)=>{
+     const p=req.path;
+     if(req.method==='GET'&&(p==='/'||p==='/index.html')){res.redirect(302,'/mini');return}
+     const asset=req.method==='GET'&&(/^\/(mini\/?|css\/(mini|golos)\.css|js\/mini\.js|assets\/mini-boss-(idle|celebrate)\.webp|assets\/fonts\/golos-text-[a-z-]+\.woff2)$/.test(p));
+     const api=/^\/api\/v1\/(health|auth\/telegram-mini|workspace|mini\/(invite|request)|meetings(\/[0-9a-f-]{36}\/(vote|confirm|access\/[0-9a-f-]{36}))?|member-meetings\/[0-9a-f-]{36}\/vote)$/.test(p);
+     if(!asset&&!api){res.status(404).send('Эта функция недоступна в закрытом тесте.');return}next();
+   });
+ }
  server.use(express.json({limit:'64kb'}));
  const root=resolve(process.env.FRONTEND_DIR||resolve(__dirname,'../..'));
  for(const path of ['css','js','assets'])server.use('/'+path,express.static(resolve(root,path),{dotfiles:'deny',index:false,fallthrough:false}));
+ server.get(['/mini','/mini/'],(_req,res)=>{
+    if(!miniEnabled()){res.status(404).send('Telegram Mini App пока не включено.');return}
+    const bot=process.env.TELEGRAM_MINI_APP_BOT_USERNAME||'';
+    const username=/^[A-Za-z0-9_]{5,32}$/.test(bot)?bot:'';
+    const pilot=process.env.TELEGRAM_MINI_APP_ONLY==='1';
+    const html=readFileSync(resolve(root,'mini.html'),'utf8').replace('</head>','<meta name="ritm-mini-bot" content="'+username+'">\n<meta name="ritm-mini-pilot" content="'+(pilot?'1':'0')+'">\n</head>');
+    res.setHeader('Cache-Control','no-store');
+    res.setHeader('Content-Security-Policy',"default-src 'self'; script-src 'self' https://telegram.org; style-src 'self' 'unsafe-inline'; img-src 'self' data:; font-src 'self'; connect-src 'self'; form-action 'self'; frame-ancestors 'none'; base-uri 'none'");
+    res.type('html').send(html);
+ });
  server.get('/logo.svg',(_req,res)=>res.sendFile(resolve(root,'logo.svg')));
  server.get(['/', '/index.html'],(_req,res)=>{
     const html=readFileSync(resolve(root,'index.html'),'utf8').replace('</head>','<meta name="ritm-backend" content="/api/v1">\n</head>');
