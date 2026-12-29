@@ -1,0 +1,62 @@
+/* Copper / pine: a clear typographic identity and a stable, angular control system. */
+:root{--display-font:'Golos Text Variable',Onest,Arial,sans-serif;--ui-ease:cubic-bezier(.22,1,.36,1)}
+h1,h2,h3,.brand{font-family:var(--display-font)}
+.brand{font-family:var(--display-font);font-weight:760;letter-spacing:.065em;font-size:25px;line-height:1;color:var(--accent);gap:10px}
+.brand .brand-mark{width:40px;height:32px;flex-shrink:0;overflow:visible}
+.brand span{letter-spacing:.065em;white-space:nowrap;line-height:1}
+.footer .brand{color:var(--accent);font-size:17px;gap:7px}.footer .brand-mark{width:29px;height:24px}
+.pulse-chapter h1,.pulse-chapter h2{font-family:var(--display-font);font-weight:615;letter-spacing:-.025em;line-height:1.04}
+.pulse-chapter h1 em{font-weight:inherit;letter-spacing:inherit}
+.chapter-time>span{font-family:var(--display-font);font-weight:590;letter-spacing:-.02em}
+body:not([data-view=home]) .page-intro h1{font-family:var(--display-font);font-weight:615;letter-spacing:-.02em}
+body:not([data-view=home]) .card h2,body:not([data-view=home]) .card h3{font-family:var(--display-font);font-weight:620;letter-spacing:-.012em}
+body:not([data-view=home]) .result-highlight .best-time,body:not([data-view=home]) .best-time{font-family:var(--display-font);font-weight:590;letter-spacing:-.02em}
+body:not([data-view=home]) .group-card h3{font-weight:640}
+/* Controls never move their hit area on hover or press. */
+.btn,.icon-btn,.hook-preview-btn,.remove-slot,.notice-close,.text-btn,.nav a,.mobile-nav a,.pulse-rail button,.vote-option{border-radius:0!important;transform:none!important;box-shadow:none!important;transition:background-color .20s var(--ui-ease),color .20s var(--ui-ease),border-color .20s var(--ui-ease)!important}
+.btn:hover:not(:disabled),.btn:active:not(:disabled),.icon-btn:hover,.icon-btn:active,.nav a:hover,.mobile-nav a:active,.vote-option:active{transform:none!important;box-shadow:none!important}
+.btn.primary,body:not([data-view=home]) .btn.primary{background:var(--action);border-color:var(--action);color:var(--on-action)}
+.btn.primary:hover:not(:disabled),body:not([data-view=home]) .btn.primary:hover:not(:disabled){background:var(--action-hover);border-color:var(--action-hover);color:var(--on-action)}
+.btn.primary:active:not(:disabled),body:not([data-view=home]) .btn.primary:active:not(:disabled){background:color-mix(in srgb,var(--action) 90%,var(--ink));border-color:var(--action);color:var(--on-action)}
+.btn:not(.primary):not(.quiet):hover:not(:disabled),.icon-btn:hover,.hook-preview-btn:hover,.remove-slot:hover:not(:disabled){background:var(--soft);border-color:var(--accent);color:var(--ink)}
+.btn.quiet:hover:not(:disabled),body:not([data-view=home]) .btn.quiet:hover:not(:disabled){background:none;color:var(--accent);text-decoration-color:var(--accent)}
+.btn.quiet:active:not(:disabled){color:var(--accent)}
+.nav{position:relative;align-self:stretch;align-items:center}
+.topbar .nav a.active{box-shadow:none!important;font-weight:650;color:var(--accent);background:transparent}
+.nav-marker{display:block;position:absolute;bottom:0;height:2px;background:var(--accent);pointer-events:none;left:var(--marker-x,0px);width:var(--marker-w,0px);view-transition-name:ritm-active-marker}
+.mobile-nav a.active{color:var(--accent);background:color-mix(in srgb,var(--accent) 10%,var(--surface));box-shadow:none}
+.icon-btn[aria-pressed=false]{color:var(--muted)}
+button:focus-visible,a:focus-visible,input:focus-visible,select:focus-visible,textarea:focus-visible{outline:2px solid var(--accent);outline-offset:3px;border-radius:0}
+/* The angular identity extends to workspace surfaces, without removing recognition from avatars. */
+body:not([data-view=home]) .card,body:not([data-view=home]) .field :is(input,textarea,select),body:not([data-view=home]) .input,.hint,.badge,.step-icon,.matrix-scroll,.vote-dot,.ritm-notice,.notice-icon,.notice-close{border-radius:0!important}
+body:not([data-view=home]) .field :is(input,textarea,select),body:not([data-view=home]) .input{transition:background-color .20s var(--ui-ease),border-color .20s var(--ui-ease),outline-color .20s var(--ui-ease)}
+body:not([data-view=home]) .field :is(input,textarea,select):focus,body:not([data-view=home]) .input:focus{outline:2px solid var(--accent);outline-offset:1px}
+.ritm-notice{background:var(--surface);color:var(--ink);border-color:var(--line)}
+[data-theme=dark] .ritm-notice{background:var(--surface);color:var(--ink);border-color:var(--line)}
+.ritm-notice[data-tone=neutral]{--notice-accent:var(--accent)}
+[data-theme=dark] .ritm-notice[data-tone=neutral]{--notice-accent:var(--accent)}
+.notice-title{font-family:var(--display-font);letter-spacing:-.01em}
+.notice-copy{line-height:1.5}
+/* One shared navigation and a compositor-driven page dissolve. The top bar stays put. */
+html[data-route-transition=on] .topbar{view-transition-name:ritm-header}
+html[data-route-transition=on] .mobile-nav{view-transition-name:ritm-mobile-nav}
+html[data-route-transition=on] .nav-marker{view-transition-name:ritm-active-marker}
+html:not([data-route-transition=on]) .nav-marker{view-transition-name:none}
+::view-transition-group(root){animation-duration:410ms;animation-timing-function:cubic-bezier(.45,0,.2,1)}
+::view-transition-old(root){animation:ritm-page-out 150ms cubic-bezier(.45,0,.8,.6) both;mix-blend-mode:normal}
+::view-transition-new(root){animation:ritm-page-in 290ms 120ms cubic-bezier(.2,.8,.2,1) both;mix-blend-mode:normal}
+::view-transition-group(ritm-header),::view-transition-group(ritm-mobile-nav){animation:none}
+::view-transition-old(ritm-header),::view-transition-old(ritm-mobile-nav){animation:none;opacity:0}
+::view-transition-new(ritm-header),::view-transition-new(ritm-mobile-nav){animation:none;opacity:1}
+::view-transition-group(ritm-active-marker){animation-duration:410ms;animation-timing-function:cubic-bezier(.45,0,.2,1)}
+::view-transition-old(ritm-active-marker){animation:none;opacity:0}
+::view-transition-new(ritm-active-marker){animation:none;opacity:1}
+@keyframes ritm-page-out{0%{opacity:1}100%{opacity:0}}
+@keyframes ritm-page-in{0%{opacity:0;transform:translate3d(0,6px,0)}100%{opacity:1;transform:translate3d(0,0,0)}}
+html[data-motion=off] .btn,html[data-motion=off] .icon-btn,html[data-motion=off] .hook-preview-btn,html[data-motion=off] .remove-slot,html[data-motion=off] .nav a,html[data-motion=off] .mobile-nav a,html[data-motion=off] .vote-option{transition:none!important}
+@media(prefers-reduced-motion:reduce){.btn,.icon-btn,.hook-preview-btn,.remove-slot,.nav a,.mobile-nav a,.vote-option{transition:none!important}::view-transition-group(*){animation-duration:1ms!important}::view-transition-old(*),::view-transition-new(*){animation-duration:1ms!important}}
+@media(max-width:650px){.brand{font-size:22px;gap:8px}.brand .brand-mark{width:32px;height:29px}.pulse-chapter h1,.pulse-chapter h2{font-weight:620;letter-spacing:-.025em;line-height:1.07}.footer .brand-mark{width:24px;height:20px}}
+@media(max-width:359px){.brand{font-size:20px;gap:6px}.brand .brand-mark{width:29px;height:26px}}
+/* Fade through the actual canvas color; two headings never compete. */
+::view-transition{pointer-events:none;background:var(--bg)}
+.pulse-chapter h2 em{font-weight:inherit;font-style:normal;color:var(--accent);letter-spacing:inherit}

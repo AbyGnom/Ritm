@@ -2,21 +2,44 @@
  const root=document.documentElement,key='ritm.motion.v4';
  try{root.dataset.motion=localStorage.getItem(key)||'on'}catch{}
  function enabled(){return root.dataset.motion!=='off'}
+ const reduced=window.matchMedia('(prefers-reduced-motion: reduce)');
+ const current=new Set();let pageTransition=null,generation=0;
+ function canAnimate(){return enabled()&&!reduced.matches}
  function set(v){root.dataset.motion=v==='off'?'off':'on';try{localStorage.setItem(key,root.dataset.motion)}catch{}document.dispatchEvent(new Event('ritm:motion'))}
- const current=new Set();
- function stop(){for(const animation of current)animation.cancel();current.clear()}
- function entrance(el,delay,distance=8){
-  if(!el)return;
-  const animation=el.animate([{opacity:.55,transform:'translateY('+distance+'px)'},{opacity:1,transform:'none'}],{duration:280,delay,easing:'cubic-bezier(.22,1,.36,1)',fill:'backwards'});
-  current.add(animation);animation.finished.catch(()=>{}).finally(()=>current.delete(animation));
+ function interruptPage(){pageTransition?.skipTransition();pageTransition=null;delete root.dataset.routeTransition}
+ function stop(){for(const animation of current)animation.cancel();current.clear();interruptPage()}
+ function run(el,frames,options){
+  if(!el||!canAnimate())return null;
+  const animation=el.animate(frames,options);current.add(animation);
+  animation.finished.catch(()=>{}).finally(()=>current.delete(animation));return animation;
+ }
+ function syncNav(){
+  const nav=document.querySelector('.topbar .nav'),active=nav?.querySelector('a.active'),marker=nav?.querySelector('.nav-marker');
+  if(!marker||!active||!nav.clientWidth)return;
+  const left=active.offsetLeft,width=active.offsetWidth;
+  nav.style.setProperty('--marker-x',left+'px');nav.style.setProperty('--marker-w',width+'px');
  }
  function turn(render){
-  stop();render();const main=document.getElementById('main');
-  if(!enabled()||!main||document.body.dataset.view==='home')return;
-  const target=main.querySelector('.guest-wrap')||main;
-  const intro=target.querySelector('.page-intro');
-  if(intro){entrance(intro,0,6);const content=intro.nextElementSibling;entrance(content,38,10)}else{entrance(target,0,6)}
+  const id=++generation;stop();
+  if(!canAnimate()){render();return}
+  // Use native page snapshots when available. They crossfade the old and new
+  // content without moving the header, changing layout or blocking a new route.
+  const noticeBusy=!!document.querySelector('.ritm-notice,.hook-notice-canvas[data-phase]')||root.dataset.hookNotice==='active';
+  if(typeof document.startViewTransition==='function'&&!noticeBusy){
+   root.dataset.routeTransition='on';
+   let transition;
+   try{transition=document.startViewTransition(()=>{if(id===generation)render()})}catch(e){delete root.dataset.routeTransition;render();return}
+   pageTransition=transition;
+   transition.ready.catch(()=>{});transition.updateCallbackDone.catch(()=>{});
+   transition.finished.catch(()=>{}).finally(()=>{if(pageTransition===transition){pageTransition=null;delete root.dataset.routeTransition}});
+   return;
+  }
+  // Native transition unsupported or a notification is already arriving:
+  // paint immediately, only animate opacity on the work surface.
+  render();const main=document.getElementById('main');
+  if(main&&document.body.dataset.view!=='home')run(main,[{opacity:.55},{opacity:1}],{duration:280,easing:'cubic-bezier(.22,1,.36,1)'});
  }
- document.addEventListener('ritm:motion',()=>{if(!enabled())stop()});
- window.RitmMotion={enabled,set,turn,stop,reveal(el){if(enabled())entrance(el,0,4)}};
+ window.addEventListener('resize',syncNav,{passive:true});document.fonts?.addEventListener('loadingdone',syncNav);
+ document.addEventListener('ritm:motion',()=>{if(!canAnimate())stop()});reduced.addEventListener?.('change',()=>{if(!canAnimate())stop()});
+ window.RitmMotion={enabled,set,turn,stop,syncNav,interruptPage,reveal(el){run(el,[{opacity:0,clipPath:'inset(0 0 100% 0)'},{opacity:1,clipPath:'inset(0)'}],{duration:240,easing:'cubic-bezier(.22,1,.36,1)'})}};
 })();

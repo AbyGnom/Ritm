@@ -17,7 +17,7 @@ const icon=(name,size=21)=>'<svg width="'+size+'" height="'+size+'" viewBox="0 0
 const btn=(label,href,kind='')=>'<a class="btn '+kind+'" href="'+esc(href)+'">'+label+'</a>';
 const action=(label,name,kind='',extra='')=>'<button type="button" class="btn '+kind+'" data-action="'+name+'" '+extra+'>'+label+'</button>';
 const badge=(label,color='neutral')=>'<span class="badge '+color+'">'+esc(label)+'</span>';
-const logo=()=>'<a class="brand" href="#home"><img src="logo.svg?v=0.11.5" alt=""><span>ритм</span></a>';
+const logo=()=>'<a class="brand" href="#home" aria-label="Ритм, на главную"><svg class="brand-mark" width="40" height="32" viewBox="0 0 48 36" fill="none" aria-hidden="true"><path d="M2 19h11l6-14 8 26 7-12h12" stroke="currentColor" stroke-width="3.5" stroke-linecap="square" stroke-linejoin="miter"/></svg><span>РИТМ</span></a>';
 const dateLabel=d=>new Intl.DateTimeFormat('ru-RU',{weekday:'short',day:'numeric',month:'long'}).format(new Date(d+'T12:00:00'));
 const time=s=>s.start+'–'+s.end;
 const ava=(p,i=0)=>'<span class="avatar '+['lav','mint','pink','yellow'][i%4]+'" title="'+esc(p.name)+'">'+esc(p.name.slice(0,1).toUpperCase())+'</span>';
@@ -54,7 +54,7 @@ function layout(content,view,guest=false){
  const active=view==='create'||view==='results'||view==='response'?'meetings':view==='group'?'groups':view;
  const links=nav.map(([key,label])=>'<a href="#'+key+'" class="'+(active===key?'active':'')+'" '+(active===key?'aria-current="page"':'')+'>'+label+'</a>').join('');
  const mobile=nav.map(([key,label,i])=>'<a href="#'+key+'" class="'+(active===key?'active':'')+'" '+(active===key?'aria-current="page"':'')+'>'+icon(i,20)+label+'</a>').join('');
- return '<div class="wrap"><header class="topbar '+(guest?'guest-header':'')+'">'+logo()+'<nav class="nav" aria-label="Основное меню">'+links+'</nav><div class="bar-actions">'+(!guest?hookPreviewButton():'')+motionButton()+themeButton()+(!guest?btn(icon('plus',18)+' Встреча','#create','primary sm'):'')+'</div></header><main id="main">'+content+'</main><footer class="footer">'+logo()+'<span>Встречайтесь чаще. Планируйте меньше.</span><span>Прототип · данные хранятся в браузере</span>'+''+'</footer></div>'+(!guest?'<nav class="mobile-nav" aria-label="Мобильное меню">'+mobile+'</nav>':'')+(view==='home'?pulseNavigation():'')
+ return '<div class="wrap"><header class="topbar '+(guest?'guest-header':'')+'">'+logo()+'<nav class="nav" aria-label="Основное меню">'+links+'<span class="nav-marker" aria-hidden="true"></span></nav><div class="bar-actions">'+(!guest?hookPreviewButton():'')+motionButton()+themeButton()+(!guest?btn(icon('plus',18)+' Встреча','#create','primary sm'):'')+'</div></header><main id="main">'+content+'</main><footer class="footer">'+logo()+'<span>Встречайтесь чаще. Планируйте меньше.</span><span>Прототип · данные хранятся в браузере</span>'+''+'</footer></div>'+(!guest?'<nav class="mobile-nav" aria-label="Мобильное меню">'+mobile+'</nav>':'')+(view==='home'?pulseNavigation():'')
 }
 function intro(eyebrow,title,description,cta=''){
  const kind=route().view,withHero=['meetings','groups','group','create','results'].includes(kind);
@@ -82,7 +82,7 @@ function home(){
      <section class="pulse-chapter align-right" data-chapter="1">
        <div class="chapter-content">
 
-         <h2>Каждый живёт<br> в своём ритме.</h2><div class="chapter-detail">
+         <h2>Каждый живёт<br> в своём <em>ритме.</em></h2><div class="chapter-detail">
          <p>Выберите несколько вариантов времени и отправьте одну ссылку в общий чат. Друзья отмечают, когда им удобно.</p>
          <div class="chapter-note">Не нужно открывать свой личный календарь.</div><button type="button" class="pulse-send" data-pulse-send>Пустить импульс ${icon('arrow',12)}</button></div>
        </div>
@@ -99,7 +99,7 @@ function home(){
      <section class="pulse-chapter align-right chapter-last" data-chapter="3">
        <div class="chapter-content">
 
-         <h2>Встречайтесь<br> чаще<span class="accent-period">.</span></h2><div class="chapter-detail">
+         <h2>Встречайтесь<br> <em>чаще.</em></h2><div class="chapter-detail">
          <p>Сохраните свою компанию. В следующий раз Ритм предложит знакомые интервалы, а друзья просто подтвердят время.</p>
          <div class="chapter-actions">${btn('Создать встречу '+icon('arrow',18),'#create','primary')}${btn('Мои компании','#groups','quiet')}</div><button type="button" class="pulse-send" data-pulse-send>Пустить импульс ${icon('arrow',12)}</button></div>
        </div>
@@ -192,7 +192,7 @@ function render(){
  if(lastRoute!==r.hash)window.scrollTo({top:0,left:0,behavior:'instant'});
  
  app.innerHTML=layout(html,r.view,guest);lastRoute=r.hash;
- document.body.dataset.view=r.view;document.dispatchEvent(new CustomEvent('ritm:render'));
+ document.body.dataset.view=r.view;window.RitmMotion?.syncNav();document.dispatchEvent(new CustomEvent('ritm:render'));
  document.title='Ритм · '+({home:'Встречайтесь чаще',meetings:'Мои встречи',groups:'Компании',create:'Новая встреча',results:'Результаты',invite:'Приглашение',receipt:'Ответ сохранён',group:'Компания',response:'Ответ друга','host-vote':'Мой голос'}[r.view]||'Встречи');
 }
 function animateRoute(){

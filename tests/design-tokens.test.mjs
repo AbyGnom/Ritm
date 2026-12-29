@@ -6,5 +6,5 @@ const linear=v=>v<=.04045?v/12.92:((v+.055)/1.055)**2.4;
 const lum=h=>[.2126,.7152,.0722].reduce((sum,w,i)=>sum+w*linear(parseInt(h.slice(i*2+1,i*2+3),16)/255),0);
 const ratio=(a,b)=>{const l=[lum(a),lum(b)].sort((x,y)=>x-y);return (l[1]+.05)/(l[0]+.05)};
 assert.equal(themes.length,2);
-for(const t of themes)for(const [fg,bg] of [['ink','bg'],['ink','surface'],['muted','bg'],['muted','surface'],['muted','field-bg'],['accent','bg'],['accent','surface'],['on-blue','blue'],['mint-ink','mint'],['yellow-ink','yellow'],['pink-ink','pink']])assert(ratio(t[fg],t[bg])>=4.5,`${fg}/${bg} contrast ${ratio(t[fg],t[bg]).toFixed(2)}`);
-console.log('PASS readable light/dark palette: 22 foreground/background pairs');
+for(const t of themes)for(const [fg,bg] of [['ink','bg'],['ink','surface'],['muted','bg'],['muted','surface'],['muted','field-bg'],['accent','bg'],['accent','surface'],['on-blue','blue'],['on-action','action'],['on-action','action-hover'],['mint-ink','mint'],['yellow-ink','yellow'],['pink-ink','pink']])assert(ratio(t[fg],t[bg])>=4.5,`${fg}/${bg} contrast ${ratio(t[fg],t[bg]).toFixed(2)}`);
+console.log('PASS readable light/dark palette: 26 foreground/background pairs');

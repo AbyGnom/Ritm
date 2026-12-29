@@ -105,7 +105,7 @@
  function next(){
   if(active||!queue.length)return;
   const item=queue.shift();active=item;setTop();
-  host.replaceChildren(showCard(item));announce(item);
+  root.RitmMotion?.interruptPage?.();host.replaceChildren(showCard(item));announce(item);
   events.dispatchEvent(new CustomEvent('before-enter',{detail:{id:item.id,type:item.detail.type,element:item.card}}));
   const enter=async()=>{
    if((item.detail.type==='hook.preview'||!reduced())&&entranceAdapter){

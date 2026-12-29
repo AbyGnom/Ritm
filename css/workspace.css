@@ -88,14 +88,14 @@ body:not([data-view=home]) .guest-wrap .card{padding:clamp(20px,3vw,32px)}
 body:not([data-view=home]) .vote-option{border-radius:9px;background:var(--field-bg);border-color:var(--line);transition:background .18s,border-color .18s,transform .18s}
 body:not([data-view=home]) .vote-option:hover{background:var(--field-focus)}
 body:not([data-view=home]) .vote-option:has(input:checked){background:var(--mint);border-color:var(--mint-ink);color:var(--mint-ink)}
-.vote-option:active{transform:scale(.995)}
+.vote-option:active{transform:none}
 .vote-option .badge{font-size:12px;border:0}
 .vote-option strong{font-weight:620}
 .check{line-height:1.5}
 body:not([data-view=home]) .btn{min-height:44px;transform:none;transition:background .18s,color .18s,border-color .18s,transform .18s}
-body:not([data-view=home]) .btn:hover:not(:disabled){background:var(--soft);transform:translateY(-1px)}
+body:not([data-view=home]) .btn:hover:not(:disabled){background:var(--soft);transform:none}
 body:not([data-view=home]) .btn.primary:hover:not(:disabled){background:color-mix(in srgb,var(--blue) 88%,var(--ink));color:var(--on-blue)}
-body:not([data-view=home]) .btn:active:not(:disabled){transform:translateY(0)}
+body:not([data-view=home]) .btn:active:not(:disabled){transform:none}
 body:not([data-view=home]) .text-btn{color:var(--blue-text);font-weight:580;text-underline-offset:4px}
 body:not([data-view=home]) [data-action=delete]{color:var(--danger);text-align:left}
 @media(max-width:1000px){.workspace-layout{grid-template-columns:minmax(0,1.4fr) minmax(0,1fr);gap:24px}.workspace-layout .slot-row{grid-template-columns:1fr 1fr 40px}.workspace-layout .slot-row .field:first-child{grid-column:1/-1}}
