@@ -75,3 +75,8 @@
 ## 0.11.7 — мягкий фокус и повреждённое стекло
 
 Формы используют плавное изменение заливки и тонкую медную линию, а не мгновенную оранжевую рамку. Выбор участника раскрывает доступный список с анимированным меню, варианты времени заполняются зелёным слева направо. Нативный select остаётся источником значения формы, нативные контролы даты/времени сохранены. Уведомления имеют полупрозрачную поверхность и автоуход через 4,8 с после приземления (длительности зависят от типа). Наведение может задержать уход только один раз; клавиатурный фокус и скрытая вкладка сохраняют время чтения. После зацепа крюка появляется небольшая трещина точно в точке его контакта. Сальто не ждёт закрытия карточки и не прерывается таймером.
+
+### 0.11.8
+- Text inputs no longer tint on hover; actual pointer/keyboard focus gradually draws the copper signal and changes the fill.
+- A single resolved motion preference controls UI transitions. The system reduced-motion default retains gentle feedback; explicitly enabling animation in the header opts into the full motion, and switching off disables it.
+- More perceptible navigation and menu reveals, with a fallback if native page transitions cannot start.

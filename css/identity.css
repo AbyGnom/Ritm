@@ -42,19 +42,19 @@ html[data-route-transition=on] .topbar{view-transition-name:ritm-header}
 html[data-route-transition=on] .mobile-nav{view-transition-name:ritm-mobile-nav}
 html[data-route-transition=on] .nav-marker{view-transition-name:ritm-active-marker}
 html:not([data-route-transition=on]) .nav-marker{view-transition-name:none}
-::view-transition-group(root){animation-duration:410ms;animation-timing-function:cubic-bezier(.45,0,.2,1)}
-::view-transition-old(root){animation:ritm-page-out 150ms cubic-bezier(.45,0,.8,.6) both;mix-blend-mode:normal}
-::view-transition-new(root){animation:ritm-page-in 290ms 120ms cubic-bezier(.2,.8,.2,1) both;mix-blend-mode:normal}
+::view-transition-group(root){animation-duration:500ms;animation-timing-function:cubic-bezier(.45,0,.2,1)}
+::view-transition-old(root){animation:ritm-page-out 190ms cubic-bezier(.42,0,.65,1) both;mix-blend-mode:normal}
+::view-transition-new(root){animation:ritm-page-in 350ms 150ms cubic-bezier(.25,.65,.25,1) both;mix-blend-mode:normal}
 ::view-transition-group(ritm-header),::view-transition-group(ritm-mobile-nav){animation:none}
 ::view-transition-old(ritm-header),::view-transition-old(ritm-mobile-nav){animation:none;opacity:0}
 ::view-transition-new(ritm-header),::view-transition-new(ritm-mobile-nav){animation:none;opacity:1}
-::view-transition-group(ritm-active-marker){animation-duration:410ms;animation-timing-function:cubic-bezier(.45,0,.2,1)}
+::view-transition-group(ritm-active-marker){animation-duration:500ms;animation-timing-function:cubic-bezier(.45,0,.2,1)}
 ::view-transition-old(ritm-active-marker){animation:none;opacity:0}
 ::view-transition-new(ritm-active-marker){animation:none;opacity:1}
 @keyframes ritm-page-out{0%{opacity:1}100%{opacity:0}}
-@keyframes ritm-page-in{0%{opacity:0;transform:translate3d(0,6px,0)}100%{opacity:1;transform:translate3d(0,0,0)}}
+@keyframes ritm-page-in{0%{opacity:0;transform:translate3d(0,10px,0)}100%{opacity:1;transform:translate3d(0,0,0)}}
 html[data-motion=off] .btn,html[data-motion=off] .icon-btn,html[data-motion=off] .hook-preview-btn,html[data-motion=off] .remove-slot,html[data-motion=off] .nav a,html[data-motion=off] .mobile-nav a,html[data-motion=off] .vote-option{transition:none!important}
-@media(prefers-reduced-motion:reduce){.btn,.icon-btn,.hook-preview-btn,.remove-slot,.nav a,.mobile-nav a,.vote-option{transition:none!important}::view-transition-group(*){animation-duration:1ms!important}::view-transition-old(*),::view-transition-new(*){animation-duration:1ms!important}}
+/* Reduced motion uses a short opacity-only route transition in motion.js. */
 @media(max-width:650px){.brand{font-size:22px;gap:8px}.brand .brand-mark{width:32px;height:29px}.pulse-chapter h1,.pulse-chapter h2{font-weight:620;letter-spacing:-.025em;line-height:1.07}.footer .brand-mark{width:24px;height:20px}}
 @media(max-width:359px){.brand{font-size:20px;gap:6px}.brand .brand-mark{width:29px;height:26px}}
 /* Fade through the actual canvas color; two headings never compete. */

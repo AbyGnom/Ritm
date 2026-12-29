@@ -127,7 +127,7 @@ body:not([data-view=home]) [data-action=delete]{color:var(--danger);text-align:l
 }
 @media(max-width:375px){body:not([data-view=home]) .meeting-row{grid-template-columns:minmax(0,1fr)}.meeting-row .btn{justify-self:start}.group-card .actions{display:grid;width:100%}}
 [data-motion=off] .field *,[data-motion=off] .vote-option,[data-motion=off] .btn,[data-motion=off] .remove-slot{transition:none!important}
-@media(prefers-reduced-motion:reduce){.field *, .vote-option,.btn,.remove-slot{transition:none!important}}
+/* Motion mode is resolved by motion.js; reduced mode retains color feedback. */
 /* One header architecture on all routes, with a constrained reading/work column. */
 body:not([data-view=home]) .wrap{max-width:none;padding:0;min-height:100dvh;display:flex;flex-direction:column}
 body:not([data-view=home]) .topbar{padding:18px max(5.2vw,24px);background:var(--bg);border-bottom-color:var(--subline)}

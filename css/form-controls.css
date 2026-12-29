@@ -1,16 +1,17 @@
 /* Quiet focus: fill and a fine signal line, rather than a flashing outline. */
-:root{--focus-fill:color-mix(in srgb,var(--field-focus) 82%,var(--surface));--focus-line:var(--accent);--control-ease:cubic-bezier(.25,.8,.25,1)}
+:root{--focus-fill:color-mix(in srgb,var(--field-focus) 82%,var(--surface));--focus-line:var(--accent);--control-ease:cubic-bezier(.42,0,.24,1)}
 body:not([data-view=home]) .field :is(input:not([type=checkbox]),textarea,select),body:not([data-view=home]) .input,body:not([data-view=home]) .select-trigger{
  background-color:var(--field-bg);background-image:linear-gradient(var(--focus-line),var(--focus-line));background-repeat:no-repeat;background-position:0 100%;background-size:0% 2px;
  border:1px solid var(--line);outline:2px solid transparent;outline-offset:2px;box-shadow:none;
- transition:background-color .26s var(--control-ease),background-size .34s var(--control-ease),border-color .26s var(--control-ease),outline-color .18s ease;
+ transition:background-color .44s var(--control-ease),background-size .48s var(--control-ease),border-color .34s var(--control-ease),outline-color .18s ease;
 }
-body:not([data-view=home]) .field :is(input:not([type=checkbox]),textarea,select):hover,body:not([data-view=home]) .input:hover,body:not([data-view=home]) .select-trigger:hover{background-color:var(--field-focus);background-image:linear-gradient(var(--focus-line),var(--focus-line));background-repeat:no-repeat;background-position:0 100%;background-size:0% 2px}
+body:not([data-view=home]) .field :is(input:not([type=checkbox]),textarea,select):hover,body:not([data-view=home]) .input:hover,body:not([data-view=home]) .select-trigger:hover{background-color:var(--field-bg);background-image:linear-gradient(var(--focus-line),var(--focus-line));background-repeat:no-repeat;background-position:0 100%;background-size:0% 2px}
 body:not([data-view=home]) .field :is(input:not([type=checkbox]),textarea,select):focus,body:not([data-view=home]) .input:focus,body:not([data-view=home]) .select-trigger:focus,body:not([data-view=home]) .select-control[data-open=true] .select-trigger{
  background-color:var(--focus-fill);background-image:linear-gradient(var(--focus-line),var(--focus-line));background-repeat:no-repeat;background-position:0 100%;background-size:100% 2px;
  border-color:var(--line);outline-color:transparent;outline-offset:2px;box-shadow:none;
 }
-.field:focus-within>label{color:var(--blue-text);transition:color .26s var(--control-ease)}
+.field>label{transition:color .36s var(--control-ease)}
+.field:focus-within>label{color:var(--blue-text)}
 /* Select-only combobox: the menu reveals downwards/upwards; the hit area stays put. */
 .select-control{position:relative;min-width:0;width:100%}
 .select-native{position:absolute!important;width:1px!important;height:1px!important;min-height:0!important;min-width:0!important;opacity:0!important;clip-path:inset(50%);pointer-events:none;padding:0!important;border:0!important}
@@ -20,9 +21,9 @@ body:not([data-view=home]) .field :is(input:not([type=checkbox]),textarea,select
 .select-chevron{flex:none;color:var(--muted);transition:transform .23s var(--control-ease)}
 .select-control[data-open=true] .select-chevron{transform:rotate(180deg)}
 .select-trigger[aria-invalid=true]{border-color:var(--danger)!important}
-.select-options{position:absolute;z-index:18;left:0;right:0;top:calc(100% + 5px);max-height:var(--select-max,260px);overflow:auto;overscroll-behavior:contain;touch-action:pan-y;padding:4px;background:var(--surface);border:1px solid var(--line);box-shadow:0 12px 30px #00000020;visibility:hidden;pointer-events:none;opacity:0;transform:translateY(-5px);clip-path:inset(0 0 100% 0);transition:opacity .17s ease,transform .24s var(--control-ease),clip-path .24s var(--control-ease),visibility 0s linear .24s}
+.select-options{position:absolute;z-index:18;left:0;right:0;top:calc(100% + 5px);max-height:var(--select-max,260px);overflow:auto;overscroll-behavior:contain;touch-action:pan-y;padding:4px;background:var(--surface);border:1px solid var(--line);box-shadow:0 12px 30px #00000020;visibility:hidden;pointer-events:none;opacity:1;transform:translateY(-5px);clip-path:inset(0 0 100% 0);transition:transform .28s var(--control-ease),clip-path .28s var(--control-ease),visibility 0s linear .28s}
 .select-control[data-drop=up] .select-options{top:auto;bottom:calc(100% + 5px);transform:translateY(5px);clip-path:inset(100% 0 0 0)}
-.select-control[data-open=true] .select-options{visibility:visible;pointer-events:auto;opacity:1;transform:translateY(0);clip-path:inset(0);transition:opacity .17s ease,transform .24s var(--control-ease),clip-path .24s var(--control-ease),visibility 0s}
+.select-control[data-open=true] .select-options{visibility:visible;pointer-events:auto;opacity:1;transform:translateY(0);clip-path:inset(0);transition:transform .36s var(--control-ease),clip-path .36s var(--control-ease),visibility 0s}
 .select-option{min-height:44px;padding:11px 12px;display:flex;align-items:center;gap:10px;justify-content:space-between;color:var(--ink);cursor:pointer;font-size:15px;overflow-wrap:anywhere;transition:background-color .17s ease,color .17s ease;border:1px solid transparent}
 .select-option.is-active{background:var(--soft)}
 .select-option[aria-selected=true]{color:var(--blue-text);font-weight:620}
@@ -46,7 +47,14 @@ body:not([data-view=home]) .vote-option:has(input:checked){background-color:var(
 /* Keyboard focus stays visibly distinct even though the underline is thin. */
 @media (forced-colors:active){body:not([data-view=home]) .field :is(input,textarea,select):focus,body:not([data-view=home]) .input:focus,body:not([data-view=home]) .select-trigger:focus{outline:2px solid Highlight;outline-offset:2px}.vote-option input[type=checkbox]{appearance:auto}.vote-option input[type=checkbox]:after{display:none}}
 [data-motion=off] .select-options,[data-motion=off] .select-trigger,[data-motion=off] .select-chevron,[data-motion=off] .select-option,[data-motion=off] .vote-option,[data-motion=off] .vote-option *{transition:none!important}
-@media(prefers-reduced-motion:reduce){.select-options,.select-trigger,.select-chevron,.select-option,.vote-option,.vote-option *,.field :is(input,textarea,select),.input{transition:none!important}}
+/* Reduced movement preserves useful color and opacity feedback. Explicitly off is instant. */
+html[data-ui-motion=reduced] .select-options{transform:none;clip-path:none;opacity:0;transition:opacity .24s ease,visibility 0s linear .24s}
+html[data-ui-motion=reduced] .select-control[data-open=true] .select-options{opacity:1;transition:opacity .24s ease,visibility 0s}
+html[data-ui-motion=reduced] .select-chevron{transition:none}
+html[data-ui-motion=reduced] .field :is(input:not([type=checkbox]),textarea,select),html[data-ui-motion=reduced] .input,html[data-ui-motion=reduced] .select-trigger{transition:background-color .32s ease,background-size .36s ease,border-color .28s ease,outline-color .18s ease}
+html[data-ui-motion=reduced] .vote-option{transition:background-color .26s ease,border-color .26s ease,color .26s ease!important}
+html[data-ui-motion=reduced] .vote-option:has(input:checked){background-color:var(--mint);background-size:0% 100%}
+html[data-motion=off] .field *,html[data-motion=off] .input,html[data-motion=off] .select-trigger{transition:none!important}
 /* Translucent notification surface. Text and icons remain fully opaque. */
 .ritm-notice,.ritm-notice[data-tone],[data-theme=dark] .ritm-notice,[data-theme=dark] .ritm-notice[data-tone]{background-color:color-mix(in srgb,var(--surface) 86%,transparent);backdrop-filter:blur(15px) saturate(112%);-webkit-backdrop-filter:blur(15px) saturate(112%);border-color:color-mix(in srgb,var(--line) 75%,transparent);box-shadow:0 13px 36px #00000026}
 [data-theme=dark] .ritm-notice,[data-theme=dark] .ritm-notice[data-tone]{background-color:color-mix(in srgb,var(--surface) 82%,transparent);box-shadow:0 15px 40px #00000040}
