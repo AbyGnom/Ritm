@@ -1,4 +1,4 @@
-import { Body, Controller, Get, Injectable, Module, Post, Req, Res, UnauthorizedException, ConflictException, HttpException, HttpStatus } from '@nestjs/common';
+import { Body, Controller, Get, Injectable, Module, Post, Req, Res, UnauthorizedException, ForbiddenException, ConflictException, HttpException, HttpStatus } from '@nestjs/common';
 import { Prisma } from '@prisma/client';
 import type { Request, Response } from 'express';
 import { randomBytes, createHash, scrypt, timingSafeEqual } from 'node:crypto';
@@ -14,7 +14,7 @@ const credentials = z.object({
   email: z.string().trim().email('Введите действительный email.').max(254).transform(v=>v.toLowerCase()),
   password: z.string().min(10,'Пароль должен содержать минимум 10 символов.').max(128)
 });
-const signup = credentials.extend({name});
+const signup = credentials.extend({name,betaCode:z.string().max(256).optional()});
 const safeUser = (u: {id:string;email:string;name:string;bio:string;platforms:string[]}) => ({id:u.id,email:u.email,name:u.name,bio:u.bio,platforms:u.platforms});
 export type Account = ReturnType<typeof safeUser>;
 
@@ -63,6 +63,10 @@ export class AuthService {
   }
   async register(req: Request, res: Response, raw: unknown) {
     this.limit(req);const input=parse(signup,raw);
+    if(process.env.RITM_PUBLIC_BETA==='1'){
+      const secret=process.env.BETA_SIGNUP_CODE;
+      if(!secret||!input.betaCode||!timingSafeEqual(Buffer.from(hash(secret)),Buffer.from(hash(input.betaCode))))throw new ForbiddenException('Для регистрации в закрытом тесте нужен код приглашения.');
+    }
     try {const u=await this.db.user.create({data:{email:input.email,name:input.name,passwordHash:await passwordHash(input.password)}});const old=sessionCookie(req);if(old)await this.db.session.deleteMany({where:{tokenHash:hash(old)}});return this.issue(safeUser(u),res)}
     catch(e){if(e instanceof Prisma.PrismaClientKnownRequestError&&e.code==='P2002')throw new ConflictException('Этот email уже используется. Войдите в аккаунт.');throw e}
   }
