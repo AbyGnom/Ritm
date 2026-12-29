@@ -148,3 +148,11 @@ body:not([data-view=home]) .result-highlight.yellow{background:var(--surface);co
 body:not([data-view=home]) .result-highlight.yellow .best-time{color:var(--accent)}
 @media(max-width:850px){body:not([data-view=home]) .group-card{grid-template-columns:minmax(0,1fr) auto;gap:12px}.group-card .avatar-row{grid-column:1/-1}}
 @media(max-width:650px){body:not([data-view=home]) .wrap{padding-bottom:68px}body:not([data-view=home]) .topbar{padding:12px 17px}body:not([data-view=home]) main,body:not([data-view=home]) .footer{padding-inline:17px}body:not([data-view=home]) .footer{margin-top:30px}body:not([data-view=home]) .group-card{grid-template-columns:1fr;gap:9px;padding:18px 0}.group-card .actions{justify-content:flex-start;padding-top:7px}.intro-signal .mini-mascot{bottom:2px}.mini-mascot:before{height:5px}}
+
+/* Keep the destructive action close to the meeting, but visually secondary. */
+.meeting-row-actions{display:grid;justify-items:stretch;gap:4px;justify-self:end}
+.meeting-row-actions>.btn{justify-self:stretch}
+.meeting-row-actions .meeting-row-delete{min-height:36px;padding:6px 12px;border:0;background:transparent;color:var(--danger);font-size:13px;font-weight:600;white-space:nowrap;transition:background .22s}
+.meeting-row-actions .meeting-row-delete:hover:not(:disabled){background:color-mix(in srgb,var(--danger) 9%,transparent)}
+.meeting-row-actions .meeting-row-delete:focus-visible{outline:2px solid var(--danger);outline-offset:2px}
+@media(max-width:375px){.meeting-row-actions{justify-self:start}}

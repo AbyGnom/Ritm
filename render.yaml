@@ -1,0 +1,37 @@
+# Temporary, isolated friends-and-family beta. No paid instances.
+services:
+  - type: web
+    name: ritm-closed-beta
+    runtime: node
+    branch: beta-host
+    plan: free
+    region: frankfurt
+    autoDeployTrigger: "off"
+    buildCommand: cd backend && npm ci --include=dev && npm run build
+    startCommand: cd backend && node render-start.mjs
+    healthCheckPath: /api/v1/health
+    envVars:
+      - key: NODE_VERSION
+        value: "22"
+      - key: NODE_ENV
+        value: production
+      - key: HOST
+        value: "0.0.0.0"
+      - key: RITM_PUBLIC_BETA
+        value: "1"
+      - key: BETA_SIGNUP_CODE
+        sync: false
+      - key: INVITE_SECRET
+        generateValue: true
+      - key: DATABASE_URL
+        fromDatabase:
+          name: ritm-beta-db
+          property: connectionString
+databases:
+  - name: ritm-beta-db
+    plan: free
+    region: frankfurt
+    postgresMajorVersion: "17"
+    databaseName: ritm_beta
+    user: ritm_beta
+    ipAllowList: []

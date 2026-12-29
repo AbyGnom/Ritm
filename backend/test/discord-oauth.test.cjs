@@ -1,0 +1,31 @@
+const {test}=require('node:test'),assert=require('node:assert/strict'),{createHash}=require('node:crypto');
+const {DiscordOAuth}=require('../dist/discord-oauth');
+const config={clientId:'123456789012345678',redirectUri:'http://127.0.0.1:3100/api/v1/integrations/discord/callback'};
+const url=f=>new URL(f.url).searchParams;
+const reply=p=>({state:p.get('state'),code:'test-authorization-code',iss:'https://discord.com'});
+test('Discord PKCE uses identify, only verified actor, session bound and single use',async()=>{
+ const calls=[];let now=100;
+ const f=new DiscordOAuth(async (u,opts)=>{calls.push({u,opts});return Response.json(calls.length===1?{access_token:'test-token',token_type:'Bearer',scope:'identify',refresh_token:'never-stored'}:{id:'123456789012345678',username:'testname',global_name:'Test Name'})},()=>now);
+ const p=url(f.start('user','session','link-code',config));
+ assert.equal(p.get('scope'),'identify');assert.equal(p.get('code_challenge_method'),'S256');assert.equal(p.get('redirect_uri'),config.redirectUri);
+ assert.equal(p.get('client_secret'),null);
+ await assert.rejects(f.finish('other','session',reply(p)),e=>e.getStatus()===400);
+ await assert.rejects(f.finish('user','other-session',reply(p)),e=>e.getStatus()===400);
+ await assert.rejects(f.finish('user','session',{...reply(p),iss:'https://evil.example'}),e=>e.getStatus()===400);
+ assert.equal(calls.length,0);
+ const result=await f.finish('user','session',reply(p));
+ assert.deepEqual(result,{actor:{provider:'discord',id:'123456789012345678',name:'Test Name',username:'testname'},linkCode:'link-code'});
+ assert.equal(calls[0].u,'https://discord.com/api/v10/oauth2/token');assert.equal(calls[0].opts.body.get('client_secret'),null);
+ assert.equal(createHash('sha256').update(calls[0].opts.body.get('code_verifier')).digest('base64url'),p.get('code_challenge'));
+ assert.equal(calls[1].opts.headers.Authorization,'Bearer test-token');
+ await assert.rejects(f.finish('user','session',reply(p)),e=>e.getStatus()===400);
+ const exp=url(f.start('user','session','next',config));now+=300001;
+ await assert.rejects(f.finish('user','session',reply(exp)),e=>e.getStatus()===400);
+ assert.equal(calls.length,2);
+});
+test('failed upstream and bot account cannot link, reused state fails',async()=>{
+ const f=new DiscordOAuth(async(u)=>u.endsWith('/token')?Response.json({access_token:'test',token_type:'bearer',scope:'identify'}):Response.json({id:'123456789012345678',username:'bad',bot:true}));
+ const p=url(f.start('u','s','code',config));
+ await assert.rejects(f.finish('u','s',reply(p)),e=>e.getStatus()===503);
+ await assert.rejects(f.finish('u','s',reply(p)),e=>e.getStatus()===400);
+});

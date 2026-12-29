@@ -86,14 +86,16 @@ export class BotEngine{
    const result=await issueLoginCode(this.db,a);return {text:'Одноразовый код входа на сайт Ритма:\n'+result.code+'\nДействует 5 минут. Введите его в форме «Вход через бота». Не пересылайте код другим.'};
   }
   if(c==='meetings')return this.list(a);
+  if(c==='guest'&&process.env.RITM_PUBLIC_BETA==='1')return this.menu('Ритм сейчас в закрытом тесте. Откройте приглашение на встречу или зарегистрируйтесь на сайте с кодом теста.');
   if(c==='guest')return {text:'Создать аккаунт без электронной почты и пароля, используя проверенный аккаунт сервиса? Если у вас уже есть аккаунт Ритма, лучше связать его через /link КОД.',rows:[[button('Создать аккаунт без пароля','guest')]]};
   return this.menu();
  }
  private async runAction(a:Actor,data:string):Promise<BotReply>{
   this.prune(); if(data==='list')return this.list(a);if(data==='help')return this.menu();
+  if(data==='guest'&&process.env.RITM_PUBLIC_BETA==='1')return this.menu('Откройте действующее приглашение на встречу или зарегистрируйтесь на сайте с кодом теста.');
   if(data==='guest'){await createProviderAccount(this.db,a);return this.menu('Аккаунт создан. Откройте приглашение или получите код входа на сайт командой /login.')}
   const [action,k,i,value,...rest]=data.split(':');if(rest.length||!k)return {text:'Кнопка больше не действует.'};
-  if(action==='g'){const t=this.ticket(a,k);if(!t)return {text:'Откройте приглашение заново.'};await createProviderAccount(this.db,a);return this.choose(a,k,0)}
+  if(action==='g'){const t=this.ticket(a,k);if(!t)return {text:'Откройте приглашение заново.'};await this.meetings.validateBotInvitation(t.code);await createProviderAccount(this.db,a);return this.choose(a,k,0)}
   if(action==='j')return this.choose(a,k,Number(i)||0);
   if(action==='r'){
    const t=this.ticket(a,k),user=await this.linked(a),person=t?.people?.[Number(i)];

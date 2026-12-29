@@ -13,20 +13,25 @@ import { CompaniesModule } from './companies.module';
 import { IntegrationsModule } from './integrations.module';
 import {miniEnabled} from './telegram-mini';
 @Controller()
-class HealthController { constructor(private readonly db:PrismaService){} @Get('health') async health(){try{await this.db.$queryRaw`SELECT 1`;return {ok:true,version:'0.3.2'}}catch{throw new ServiceUnavailableException('База данных недоступна.')}} }
+class HealthController { constructor(private readonly db:PrismaService){} @Get('health') async health(){try{await this.db.$queryRaw`SELECT 1`;return {ok:true,version:'0.3.5'}}catch{throw new ServiceUnavailableException('База данных недоступна.')}} }
 @Module({imports:[DatabaseModule,AuthModule,MeetingsModule,CompaniesModule,IntegrationsModule],controllers:[HealthController]})
 class AppModule{}
 async function bootstrap(){
  if(!process.env.DATABASE_URL)throw Error('DATABASE_URL is required');
  if(!process.env.INVITE_SECRET||process.env.INVITE_SECRET.length<32)throw Error('Set INVITE_SECRET to a unique random secret of at least 32 characters');
  if(process.env.NODE_ENV==='production'&&!process.env.PUBLIC_ORIGIN)throw Error('PUBLIC_ORIGIN is required in production');
+ const beta=process.env.RITM_PUBLIC_BETA==='1';
+ if(beta&&(process.env.NODE_ENV!=='production'||!process.env.BETA_SIGNUP_CODE||process.env.BETA_SIGNUP_CODE.length<12||!/^https:\/\/[^/]+$/.test(process.env.PUBLIC_ORIGIN||'')))throw Error('Public beta requires HTTPS and a private registration code.');
+ if(beta&&miniEnabled())throw Error('Mini App is deferred for this closed beta.');
  const app=await NestFactory.create(AppModule,{bodyParser:false});
  app.setGlobalPrefix('api/v1');app.enableShutdownHooks();
  const server=app.getHttpAdapter().getInstance() as express.Express;
  server.disable('x-powered-by');
+ if(beta&&process.env.RENDER==='true')server.set('trust proxy',1);
  // Public frontend files are explicitly allowlisted. Never expose source, .env, DB or node_modules.
  server.use((req:Request,res:Response,next:NextFunction)=>{
    res.setHeader('X-Content-Type-Options','nosniff');res.setHeader('Referrer-Policy','no-referrer');res.setHeader('X-Frame-Options','DENY');
+   if(beta){res.setHeader('X-Robots-Tag','noindex, nofollow');res.setHeader('Strict-Transport-Security','max-age=31536000');}
    if(req.path.startsWith('/api/'))res.setHeader('Cache-Control','no-store');
    if(['POST','PUT','PATCH','DELETE'].includes(req.method)){
     const expected=process.env.PUBLIC_ORIGIN||req.protocol+'://'+req.get('host');
@@ -60,9 +65,10 @@ async function bootstrap(){
     res.setHeader('Content-Security-Policy',"default-src 'self'; script-src 'self' https://telegram.org; style-src 'self' 'unsafe-inline'; img-src 'self' data:; font-src 'self'; connect-src 'self'; form-action 'self'; frame-ancestors 'none'; base-uri 'none'");
     res.type('html').send(html);
  });
+ if(beta)server.get('/robots.txt',(_req,res)=>res.type('text/plain').send('User-agent: *\nDisallow: /\n'));
  server.get('/logo.svg',(_req,res)=>res.sendFile(resolve(root,'logo.svg')));
  server.get(['/', '/index.html'],(_req,res)=>{
-    const html=readFileSync(resolve(root,'index.html'),'utf8').replace('</head>','<meta name="ritm-backend" content="/api/v1">\n</head>');
+    const html=readFileSync(resolve(root,'index.html'),'utf8').replace('</head>','<meta name="ritm-backend" content="/api/v1">\n'+(beta?'<meta name="ritm-beta" content="closed">\n':'')+'</head>');
     res.setHeader('Cache-Control','no-store');res.type('html').send(html);
  });
  const listenHost=process.env.HOST||'127.0.0.1',port=Number(process.env.PORT||3100);

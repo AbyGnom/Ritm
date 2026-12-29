@@ -16,10 +16,10 @@ export async function identityActor(db:PrismaService,a:Actor){
  if(!verifiedProviders.includes(a.provider)||!/^\d{1,20}$/.test(a.id))throw new BadRequestException('Некорректная личность сервиса.');
  return db.externalIdentity.findUnique({where:{provider_externalUserId:{provider:a.provider,externalUserId:a.id}},include:{user:{include:{identities:{where:{verifiedAt:{not:null}},select:{provider:true}}}}}});
 }
-export async function issueLinkCode(db:PrismaService,userId:string,provider:Provider){
+export async function issueLinkCode(db:PrismaService,userId:string,provider:Provider,allowExisting=false){
  return db.$transaction(async tx=>{
   await lockUser(tx,userId);
-  if(await tx.externalIdentity.findUnique({where:{userId_provider:{userId,provider}}}))throw new ConflictException('Этот сервис уже подключён.');
+  if(!allowExisting&&await tx.externalIdentity.findUnique({where:{userId_provider:{userId,provider}}}))throw new ConflictException('Этот сервис уже подключён.');
   const code=newCode('l_'),expiresAt=new Date(Date.now()+TTL);
   await tx.identityCode.deleteMany({where:{userId,provider,purpose:'link'}});
   await tx.identityCode.create({data:{userId,provider,purpose:'link',tokenHash:codeHash(code),expiresAt}});
