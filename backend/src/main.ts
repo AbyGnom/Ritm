@@ -13,7 +13,7 @@ import { CompaniesModule } from './companies.module';
 import { IntegrationsModule } from './integrations.module';
 import {miniEnabled} from './telegram-mini';
 @Controller()
-class HealthController { constructor(private readonly db:PrismaService){} @Get('health') async health(){try{await this.db.$queryRaw`SELECT 1`;return {ok:true,version:'0.3.1'}}catch{throw new ServiceUnavailableException('База данных недоступна.')}} }
+class HealthController { constructor(private readonly db:PrismaService){} @Get('health') async health(){try{await this.db.$queryRaw`SELECT 1`;return {ok:true,version:'0.3.2'}}catch{throw new ServiceUnavailableException('База данных недоступна.')}} }
 @Module({imports:[DatabaseModule,AuthModule,MeetingsModule,CompaniesModule,IntegrationsModule],controllers:[HealthController]})
 class AppModule{}
 async function bootstrap(){
@@ -36,14 +36,14 @@ async function bootstrap(){
    next()
  });
  // A public temporary QA tunnel must not expose the ordinary site or its
- // unrelated signup/guest/chat APIs; use a separate database and allowlist.
+ // unrelated signup/guest APIs; use a separate database and allowlist.
  if(process.env.TELEGRAM_MINI_APP_ONLY==='1'){
    if(!miniEnabled()||!process.env.TELEGRAM_MINI_APP_ALLOW_IDS?.split(',').some(id=>/^\d+$/.test(id.trim())))throw Error('Mini-only pilot requires an explicit Telegram tester allowlist');
    server.use((req:Request,res:Response,next:NextFunction)=>{
      const p=req.path;
      if(req.method==='GET'&&(p==='/'||p==='/index.html')){res.redirect(302,'/mini');return}
      const asset=req.method==='GET'&&(/^\/(mini\/?|css\/(mini|golos)\.css|js\/mini\.js|assets\/mini-boss-(idle|celebrate)\.webp|assets\/fonts\/golos-text-[a-z-]+\.woff2)$/.test(p));
-     const api=/^\/api\/v1\/(health|auth\/telegram-mini|workspace|mini\/(invite|request)|meetings(\/[0-9a-f-]{36}\/(vote|confirm|access\/[0-9a-f-]{36}))?|member-meetings\/[0-9a-f-]{36}\/vote)$/.test(p);
+     const api=/^\/api\/v1\/(health|auth\/telegram-mini|workspace|mini\/(invite|request)|meetings(\/[0-9a-f-]{36}(\/(vote|confirm|access\/[0-9a-f-]{36}))?)?|companies\/[0-9a-f-]{36}(\/chat)?|member-meetings\/[0-9a-f-]{36}\/vote)$/.test(p);
      if(!asset&&!api){res.status(404).send('Эта функция недоступна в закрытом тесте.');return}next();
    });
  }

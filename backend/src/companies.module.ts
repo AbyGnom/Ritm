@@ -1,4 +1,4 @@
-import { BadRequestException, Body, ConflictException, Controller, Get, Injectable, Module, NotFoundException, Param, Post, Put, Query, Req } from '@nestjs/common';
+import { BadRequestException, Body, ConflictException, Controller, Delete, Get, Injectable, Module, NotFoundException, Param, Post, Put, Query, Req } from '@nestjs/common';
 import type {Request} from 'express';
 import {Prisma, MemberRole, MessageKind} from '@prisma/client';
 import {createHmac, timingSafeEqual, randomUUID} from 'node:crypto';
@@ -125,6 +125,24 @@ class CompaniesService{
    return {ok:true};
   },{timeout:15000})
  }
+ async remove(user:Account,id:string){
+  return this.db.$transaction(async tx=>{
+   await this.lockCompany(tx,id);await this.owner(tx,user,id);
+   // Match the lock order of member disconnect/join and meeting mutations.
+   await tx.$queryRaw`SELECT id FROM "Meeting" WHERE "companyId"=${id}::uuid ORDER BY id FOR UPDATE`;
+   // Never turn a previously disconnected account into a standalone participant.
+   // Preserve the vote history, but detach stale personal identities.
+   await tx.$executeRaw`UPDATE "MeetingParticipant" p SET "userId"=NULL,"claimHash"=NULL FROM "CompanyMember" cm WHERE p."companyMemberId"=cm.id AND cm."companyId"=${id}::uuid AND p."userId" IS NOT NULL AND p."userId" IS DISTINCT FROM cm."userId"`;
+   // Detach all meetings and member references before deleting the company.
+   await tx.vote.updateMany({where:{participant:{companyMember:{companyId:id}},remember:true},data:{remember:false}});
+   await tx.meetingParticipant.updateMany({where:{companyMember:{companyId:id}},data:{companyMemberId:null}});
+   await tx.meeting.updateMany({where:{companyId:id},data:{companyId:null}});
+   // The author FK intentionally restricts deletion, so remove chat first.
+   await tx.companyMessage.deleteMany({where:{companyId:id}});
+   await tx.company.delete({where:{id}});
+   return {ok:true};
+  },{timeout:15000});
+ }
  async profile(user:Account,raw:unknown){const input=parse(profileSchema,raw);return safeUser(await this.db.user.update({where:{id:user.id},data:{bio:input.bio,platforms:[...new Set(input.platforms)]},include:accountInclude}))}
  async notifications(user:Account,before?:string){
   return this.db.$transaction(async tx=>{
@@ -144,6 +162,7 @@ class CompaniesService{
 @Controller()
 class CompaniesController{
  constructor(private service:CompaniesService,private auth:AuthService){}
+ @Delete('companies/:id') async remove(@Req() req:Request,@Param('id') id:string){return this.service.remove(await this.auth.require(req),parse(uuid,id))}
  @Get('companies/:id/chat') async history(@Req() req:Request,@Param('id') id:string,@Query('before') before?:string,@Query('after') after?:string){return this.service.history(await this.auth.require(req),parse(uuid,id),before,after)}
  @Post('companies/:id/chat') async send(@Req() req:Request,@Param('id') id:string,@Body() raw:unknown){return this.service.send(await this.auth.require(req),parse(uuid,id),raw)}
  @Post('companies/:id/members/:memberId/invite') async invite(@Req() req:Request,@Param('id') id:string,@Param('memberId') mid:string){return this.service.issue(await this.auth.require(req),parse(uuid,id),parse(uuid,mid))}

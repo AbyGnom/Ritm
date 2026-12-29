@@ -150,7 +150,7 @@ export class MeetingsService {
       const company=await tx.company.upsert({where:{ownerId_nameKey:{ownerId:user.id,nameKey:nameKey(input.group)}},create:{ownerId:user.id,name:input.group,nameKey:nameKey(input.group)},update:{}});
       companyId=company.id;
     }
-    if(companyId)await tx.$queryRaw`SELECT id FROM "Company" WHERE id=${companyId}::uuid FOR UPDATE`;
+    if(companyId){const locked=await tx.$queryRaw<{id:string}[]>`SELECT id FROM "Company" WHERE id=${companyId}::uuid FOR UPDATE`;if(!locked.length)throw new NotFoundException('Компания больше не существует.');}
     if(companyId)for(let i=0;i<people.length;i++){
       const member=await tx.companyMember.upsert({where:{companyId_nameKey:{companyId,nameKey:keys[i]}},create:{companyId,name:people[i],nameKey:keys[i],role:i===0?MemberRole.OWNER:MemberRole.MEMBER,userId:i===0?user.id:null},update:i===0?{role:MemberRole.OWNER,userId:user.id}:{}});
       memberIds.set(keys[i],{id:member.id,userId:member.userId});
