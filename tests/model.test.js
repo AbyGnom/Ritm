@@ -45,4 +45,17 @@ test('invalid inputs',()=>{
  assert.throws(()=>M.makeMeeting({...base,guests:[]}));assert.throws(()=>M.makeMeeting({...base,guests:['Аня','аня']}));assert.throws(()=>M.makeMeeting({...base,guests:['илья']}));assert.throws(()=>M.makeMeeting({...base,slots:[{date,start:'20:00',end:'19:00'}]})); assert.throws(()=>M.makeMeeting({...base,slots:[base.slots[0],base.slots[0]]}));assert.throws(()=>M.makeMeeting({...base,slots:[{date:'2020-01-01',start:'18:00',end:'19:00'}]}))
 });
 test('storage, demo is idempotent',()=>{let data={};let storage={setItem:(k,v)=>data[k]=v,getItem:k=>data[k]};let s=M.empty();M.seed(s);M.seed(s);assert.equal(s.meetings.length,1);M.write(storage,s);assert.equal(M.rank(M.read(storage).meetings[0]).best.count,4)});
+test('weekend keeps edits, skips duplicates and respects the limit',()=>{
+ const original=[{...base.slots[0],preferred:true}],added=M.weekendSlots(original,'2030-01-04');
+ assert.equal(added.length,4);assert.deepEqual(added[0],original[0]);assert.equal(added[3].date,'2030-01-06');
+ assert.deepEqual(M.weekendSlots(added,'2030-01-04'),added);
+ assert.throws(()=>M.weekendSlots(Array(11).fill(original[0]),'2030-01-04'),/12/);
+});
+test('past choices cannot be confirmed, server timestamps take priority',()=>{
+ const m=M.seed(M.empty()).meetings[0];
+ m.slots.forEach(s=>s.date='2001-01-01');
+ assert(M.expired(m));assert.throws(()=>M.respond(m,m.hostId,[]),/прошли/);assert.throws(()=>M.confirm(m,M.rank(m).best.id),/прошло/);
+ m.slots[0].startAt='2099-01-01T00:00:00Z';assert(!M.expired(m));
+ assert(!M.upcoming(m.slots[0],Date.parse(m.slots[0].startAt)));
+});
 console.log(tests+' tests passed');

@@ -30,11 +30,20 @@
     }))
   }
   function names(raw){const list=(Array.isArray(raw)?raw:[]).map(x=>clean(x,40)).filter(Boolean);if(list.length<1||list.length>15)throw Error('Укажите от 1 до 15 гостей.');if(new Set(list.map(x=>x.toLowerCase())).size!==list.length)throw Error('Имена гостей должны отличаться.');return list}
+  const upcoming=(s,now=Date.now())=>Date.parse(s.startAt||s.date+'T'+s.start)>now;
+  const expired=m=>!m.confirmed&&!m.slots.some(s=>upcoming(s));
+  function weekendSlots(slots,from=today()){
+    const sat=datePlus(from,(6-new Date(from+'T12:00:00').getDay()+7)%7||7);
+    const candidates=[{date:sat,start:'18:00',end:'19:30'},{date:sat,start:'20:00',end:'21:30'},{date:datePlus(sat,1),start:'19:30',end:'21:00'}];
+    const additions=candidates.filter(c=>!slots.some(s=>s.date===c.date&&s.start===c.start&&s.end===c.end));
+    if(slots.length+additions.length>12)throw Error('Для выходных нужно ещё мест: '+additions.length+'. Всего можно добавить 12 вариантов.');
+    return slots.concat(additions)
+  }
   function makeMeeting(data){
     const title=clean(data.title,100), host=clean(data.host,40), group=clean(data.group,60), note=clean(data.note,300);
     if(!title||!host)throw Error('Введите название встречи и своё имя.');
     const guests=names(data.guests);if(guests.some(g=>g.toLowerCase()===host.toLowerCase()))throw Error('Не добавляйте себя в список гостей.');
-    const slots=validateSlots(data.slots);if(slots.some(s=>s.date<today()||(s.date===today()&&s.end<=new Date().toTimeString().slice(0,5))))throw Error('Выберите время, которое ещё не закончилось.');
+    const slots=validateSlots(data.slots);if(slots.some(s=>!upcoming(s)))throw Error('Выберите время начала в будущем.');
     const hostId=id();
     return {id:id(),title,host,hostId,group,note,zone:zone(),groupId:data.groupId||null,participants:[{id:hostId,name:host},...guests.map(name=>({id:id(),name}))],slots,createdAt:new Date().toISOString(),votes:{[hostId]:slots.map(s=>s.id)},recurring:{},suggestions:{},confirmed:null}
   }
@@ -61,6 +70,7 @@
   function respond(m,participantId,slotIds,rememberPreference){
     if(!m.participants.some(p=>p.id===participantId)||!Array.isArray(slotIds)||slotIds.some(s=>!m.slots.some(t=>t.id===s)))throw Error('Ответ не соответствует приглашению.');
     if(m.confirmed)throw Error('Встреча уже подтверждена.');
+    if(expired(m))throw Error('Все варианты времени прошли.');
     m.votes[participantId]=[...new Set(slotIds)];
     if(typeof rememberPreference==='boolean'){
       m.recurring ||= {};
@@ -89,6 +99,7 @@
     const result=rank(m),slot=result.slots.find(s=>s.id===slotId);
     if(!result.complete)throw Error('Сначала дождитесь всех ответов.');
     if(!slot||!slot.count)throw Error('Этот вариант никому не подходит.');
+    if(!upcoming(slot))throw Error('Время начала уже прошло. Выберите другой вариант.');
     if(!slot.unanimous&&!allowPartial)throw Error('Не все участники свободны.');
     m.confirmed={slotId,at:new Date().toISOString()};return m
   }
@@ -111,7 +122,7 @@
     if([g.host,...g.guests].some(n=>key(n)===key(name)))throw Error('Участник с таким именем уже есть в компании.');
     if(g.guests.length>=15)throw Error('В демонстрационной компании уже 15 гостей.');
     const m=meetingId?state.meetings.find(x=>x.id===meetingId&&x.groupId===g.id):null;
-    if(meetingId&&(!m||m.confirmed||!m.slots.some(s=>new Date(s.date+'T'+s.start)>new Date())))throw Error('Голосование уже закрыто. Обновите страницу.');
+    if(meetingId&&(!m||m.confirmed||expired(m)))throw Error('Голосование уже закрыто. Обновите страницу.');
     if(m&&(m.participants.length>=16||m.participants.some(p=>key(p.name)===key(name))))throw Error('Нельзя добавить этого участника к встрече.');
     g.guests.push(name);
     if(m)m.participants.push({id:id(),name});
@@ -152,6 +163,6 @@
     respond(m,m.participants[1].id,[a.id,b.id]);respond(m,m.participants[2].id,[b.id,c.id]);respond(m,m.participants[3].id,[b.id]);
     state.meetings.unshift(m);remember(state,m);return state
   }
-  root.RitmModel={KEY,id,clean,today,datePlus,zone,encode,decode,sortSlots,validateSlots,makeMeeting,publicMeeting,validateInvite,read,write,respond,rank,ballot,importBallot,confirm,remember,addCompanyGuest,updatePreference,applyPreferences,repeat,seed,empty};
+  root.RitmModel={upcoming,expired,weekendSlots,KEY,id,clean,today,datePlus,zone,encode,decode,sortSlots,validateSlots,makeMeeting,publicMeeting,validateInvite,read,write,respond,rank,ballot,importBallot,confirm,remember,addCompanyGuest,updatePreference,applyPreferences,repeat,seed,empty};
   if(typeof module!=='undefined')module.exports=root.RitmModel;
 })(globalThis);

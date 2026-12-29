@@ -1,0 +1,129 @@
+/* Keep the warm paper and pine identity across the story and workspace. */
+:root {
+  --paper: color-mix(in srgb, var(--surface) 52%, var(--bg));
+  --hairline: color-mix(in srgb, var(--ink) 15%, transparent);
+  --glow: color-mix(in srgb, var(--accent) 17%, transparent);
+}
+body:not([data-view=home]) {
+  background: radial-gradient(ellipse at 82% 160px, var(--glow), transparent 36vw) no-repeat,
+              linear-gradient(var(--paper), var(--bg) 75vh);
+  background-size: 100% 560px, 100% 100%;
+}
+.topbar, body[data-view=home] .topbar {
+  background: color-mix(in srgb, var(--bg) 87%, transparent);
+  backdrop-filter: blur(18px);
+  border-color: var(--hairline);
+}
+.topbar .icon-btn {border-color: transparent; background: transparent}
+.topbar .icon-btn:hover {background: var(--surface)}
+.topbar .bar-actions {gap: 4px}
+.topbar .bar-actions .btn {margin-inline-start: 5px}
+.topbar .bar-actions .primary {white-space: nowrap}
+.pulse-story .pulse-stage {
+  background: radial-gradient(ellipse 42% 42% at 33% 73%, var(--glow), transparent),
+              radial-gradient(ellipse 60% 48% at 85% 72%, color-mix(in srgb,var(--mint) 75%,transparent), transparent),
+              linear-gradient(var(--bg), var(--surface) 64%, var(--bg));
+}
+.chapter-content .chapter-actions {gap: 12px 20px}
+.chapter-actions .btn.quiet {text-decoration: none; border-bottom: 1px solid var(--hairline)}
+.chapter-content .pulse-send {font-size: 12px; color: var(--accent); font-weight: 630}
+.pulse-rail button span {transform: scaleX(.68); transform-origin: center}
+.pulse-rail button[aria-current=true] span {transform: scaleX(1.15)}
+@media(min-width:851px) {
+  .pulse-chapter .chapter-content {grid-template-columns: minmax(0,1.35fr) minmax(340px,1fr); align-items:center}
+  .pulse-chapter .chapter-detail {max-width: 46ch; padding: 0}
+  .pulse-chapter h1, .pulse-chapter h2 {font-size:clamp(48px,min(6.25vw,11.5vh),112px)}
+  .chapter-content .chapter-note {margin-top: 16px}
+  .chapter-content .home-integrations {margin-top: clamp(18px,3vh,36px)}
+  .home-integrations .home-integrations-list {gap: 20px}
+}
+@media(min-width:651px) {
+  .chapter-content .chapter-actions .btn {font-size:15px; min-height:48px; padding-inline:16px}
+  .chapter-content .chapter-actions .quiet {padding-inline:0}
+  .topbar .nav a {padding-inline:10px}
+  .topbar .nav {gap:clamp(1px,1vw,18px)}
+}
+body:not([data-view=home]) .page-intro h1,
+.meeting-row h3, .group-card h3, .member-row b {overflow-wrap:anywhere}
+.meeting-identity {align-items:start}
+.meeting-identity .field {align-content:start}
+.field input[readonly] {color:var(--muted)}
+.error:empty {display:none}
+body:not([data-view=home]) .vote-option:has(input:disabled) {
+  background:var(--soft); color:var(--muted); cursor:default; border-color:var(--hairline);
+}
+.vote-option input[type=checkbox]:disabled {cursor:default}
+.vote-option:has(input:disabled) .vote-label {white-space:normal;text-align:center}
+.server-auth-tabs .btn:focus-visible {outline-offset:-3px}
+@media(max-width:420px) {
+  body:not([data-view=home]) .vote-option {row-gap:6px}
+}
+body:not([data-view=home]) :is(.form-panel,.server-auth-card,.empty,.guest-results) {
+  border:1px solid var(--hairline);
+  box-shadow:0 12px 36px -24px color-mix(in srgb,var(--ink) 24%,transparent);
+}
+body:not([data-view=home]) .card.empty {
+  background:linear-gradient(115deg,var(--surface),var(--paper));
+  padding-block:clamp(26px,4vw,60px);
+}
+body:not([data-view=home]) .card.result-highlight {
+  border-inline-start:4px solid currentColor;
+  background-image:linear-gradient(120deg,transparent 48%,color-mix(in srgb,var(--surface) 52%,transparent));
+}
+.result-highlight .best-time {font-variant-numeric:tabular-nums}
+.example-layout .result-highlight {display:grid;gap:12px}
+.intro-actions {display:flex;flex-wrap:wrap;gap:8px}
+.workspace-layout .meter>span, .guest-results .meter>span {transform-origin:left}
+.server-auth-tabs .btn[aria-pressed=true] {background:var(--soft)}
+.server-auth .server-auth-tabs .btn {padding-inline:3px;overflow-wrap:anywhere}
+@media(max-width:650px) {
+  .topbar .bar-actions .btn {margin-inline-start:0}
+  .example-layout .result-highlight {grid-row:1}
+  .chapter-content .chapter-actions {gap:10px}
+  .chapter-content .chapter-actions .quiet {padding-inline:0}
+  .home-integrations .home-integrations-list {gap:10px}
+  .chapter-content .chapter-note {max-width:34ch}
+  body:not([data-view=home]) .page-intro.with-hero {padding-bottom:12px;margin-bottom:18px}
+  body[data-view=meetings] .workspace-boss[data-workspace-boss=lounge] {margin-top:0}
+}
+@media(min-width:651px) and (max-width:999px) {
+  .topbar .bar-actions .server-account {
+    display:inline-flex; width:36px; min-width:36px; min-height:36px; padding:0;
+  }
+  .topbar .server-account-icon {display:grid}
+  .topbar .server-account-text {display:none}
+  .topbar .bar-actions {gap:2px}
+  .topbar .bar-actions .icon-btn {width:34px; height:36px}
+  .topbar .nav a {padding-inline:6px; font-size:13px}
+  .topbar .nav {gap:0}
+  .topbar {gap:8px}
+}
+@media(min-width:651px) and (max-width:740px) {
+  .topbar .brand {font-size:20px;gap:6px}
+  .topbar .brand-mark {width:30px}
+  .topbar .nav a {padding-inline:4px}
+}
+@media(max-width:420px) {
+  .server-auth .server-auth-tabs {grid-template-columns: .8fr 1.25fr 1fr}
+  .server-auth .server-auth-tabs .btn {padding-inline:1px; font-size:12px}
+}
+@media(max-width:359px) {
+  .home-integrations .home-integrations-list {gap:7px}
+  .home-integrations .home-service {gap:3px;font-size:11px}
+  .chapter-content .chapter-actions .btn {font-size:12px;padding-inline:6px;gap:3px}
+}
+@media(max-height:700px) {
+  .chapter-content .chapter-note {display:none}
+}
+@media(prefers-reduced-motion:no-preference) {
+  [data-ui-motion=full] .pulse-rail button span {transition:transform .35s var(--ui-ease),background .25s}
+  [data-ui-motion=full] .chapter-first .chapter-lead {animation:ritm-in .6s var(--ui-ease) backwards}
+  [data-ui-motion=full] .chapter-first .chapter-detail {animation:ritm-in .6s .09s var(--ui-ease) backwards}
+  [data-ui-motion=full] .meter>span {animation:ritm-fill .52s var(--ui-ease) backwards}
+  [data-ui-motion=full] .brand:hover .brand-mark path {animation:ritm-trace .65s ease-out}
+  [data-ui-motion=full] .chapter-actions .btn svg {transition:transform .24s var(--ui-ease)}
+  [data-ui-motion=full] .chapter-actions .btn:hover svg {transform:translate(2px,-2px)}
+}
+@keyframes ritm-in {from {opacity:0; transform:translateY(12px)}}
+@keyframes ritm-fill {from {transform:scaleX(0)}}
+@keyframes ritm-trace {from {stroke-dasharray:100;stroke-dashoffset:100}to {stroke-dasharray:100;stroke-dashoffset:0}}
