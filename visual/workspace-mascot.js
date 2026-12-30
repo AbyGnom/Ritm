@@ -1,3 +1,4 @@
+import {bindReach} from './reach.js';
 import {makeVignette} from './vignettes.js';
 import {createPostOffice} from './post-office.js';
 import * as T from 'three';
@@ -122,7 +123,7 @@ export function createWorkspaceMascot(){
  const mail=mode==='post-office'&&renderer?createPostOffice(scene):null;
  const vignette=renderer?makeVignette(scene,mode):null;
  const tabletop=mail||vignette;
- let tabletopYaw=0;
+ let tabletopYaw=0,reachRig=null;
  if(tabletop){
   furniture=tabletop.group;
   camera.position.y=.95;camera.lookAt(0,0,0);
@@ -137,9 +138,9 @@ export function createWorkspaceMascot(){
  const room=mode==='campfire-room',camp=(mode==='campfire'||room)&&!!renderer,rest=(mode==='lounge'||camp)&&!!renderer,scaleFor=(hh,hw)=>tabletop?Math.min(hh*1.31,hw*1.12,3.3):Math.min(hh*(camp?1.12:rest?1.00:1.30),hw*(room?.49:camp?.70:rest?.65:1.55),camp?2.45:2.72);
  if(camp){camera.position.y=room?.85:-.28;camera.lookAt(0,-.28,0)}
  const options={hookChair:rest,kind:rest?'seat':'stand',pose:rest?'Sit':'Idle',scale:scaleFor,
-  gestures:vignette?.actions,
- get pool(){
-   if(vignette)return vignette.actions;
+  beforeMixer(){reachRig?.restore()},
+  get pool(){
+   if(vignette)return ['Idle'];
    if(rest)return ['Sit'];
    switch(document.body.dataset.view){
     case 'account':case 'guest':return ['Wave','Sway','LookAround'];
@@ -148,10 +149,18 @@ export function createWorkspaceMascot(){
     default:return ['RubBelly','Sway','ScratchHead']
    }
   },
-  station:s=>rest?{kind:'seat',x:CHAIR_X*s,y:CHAIR_SUPPORT*s,z:CHAIR_Z*s}:{kind:'stand',x:tabletop?-.258*s:0,y:-.50*s,z:0},
+  station:s=>rest?{kind:'seat',x:CHAIR_X*s,y:CHAIR_SUPPORT*s,z:CHAIR_Z*s}:{kind:'stand',x:vignette?-.224*s:mail?-.258*s:0,y:-.50*s,z:0},
   restTransform(actor){if(tabletop)actor.rotation.set(0,tabletopYaw,0,'YXZ');else if(rest)actor.rotation.set(0,CHAIR_YAW,0,'YXZ')},
-  decorate(model,actor){if(rest){props=makeProps(model,actor,camp)}},
+  decorate(model,actor){if(vignette)reachRig=bindReach(model);if(rest){props=makeProps(model,actor,camp)}},
   poseProps(model,actor,state,t,hook,phase='',u=0){
+   if(reachRig){
+    if(!hook&&!hookDriving){
+     reachRig.pose(vignette.reach);
+     const state=vignette.reach.weight===1?'contact':vignette.reach.weight?'reach':'idle';
+     if(host.dataset.handPose!==state)host.dataset.handPose=state;
+    }
+    return;
+   }
    if(!props)return;
    const {phone,coconut}=props,scale=actor.scale.x;
    phone.visible=!camp;coconut.visible=true;phone.scale.setScalar(scale);coconut.scale.setScalar(scale);
@@ -279,7 +288,7 @@ export function createWorkspaceMascot(){
   stamp=0;updateTabletop(0);mascot.update(0,0,0,enabled(),w<220);draw();positionInvites();request()
  }
  function tick(now){raf=0;if(dead||!visible||document.hidden||hookDriving)return;host.dataset.workspaceFrames=String((Number(host.dataset.workspaceFrames)||0)+1);const dt=stamp?Math.min(.08,(now-stamp)/1000):0;stamp=now;if(enabled()){sceneClock+=dt;if(camp)campClock+=dt}updateTabletop(dt);mascot.update(0,0,dt,enabled(),w<220);draw();if(enabled())request()}
- function greet(){if(hookDriving)return;if(vignette&&enabled())vignette.trigger(sceneClock);if(mail&&enabled())mail.send(sceneClock);if(camp){if(enabled()&&!hookDriving&&sipAmount(campClock)<.01){campClock=Math.floor(campClock/8)*8+1.6;request()}return}if(mascot.click(enabled()))request()}
+ function greet(){if(hookDriving)return;if(vignette){if(enabled()){vignette.trigger(sceneClock);request()}return}if(mail&&enabled())mail.send(sceneClock);if(camp){if(enabled()&&!hookDriving&&sipAmount(campClock)<.01){campClock=Math.floor(campClock/8)*8+1.6;request()}return}if(mascot.click(enabled()))request()}
  function motion(){stamp=0;if(camp&&!enabled())campClock=0;request()}
  function ready(){fit()}
  function positionInvites(){
@@ -305,7 +314,7 @@ export function createWorkspaceMascot(){
    const b=canvas.getBoundingClientRect();if(dead||!token.valid()||Math.abs(b.top-top)>25||Math.abs(b.left-left)>25)return null;
    // Keep the fire and companions moving while the main mixer is paused.
    const now=performance.now();
-   if(enabled())sceneClock+=Math.min(.08,(now-hookStamp)/1000);
+   if(enabled()&&!vignette)sceneClock+=Math.min(.08,(now-hookStamp)/1000);
    hookStamp=now;
    token.sample(phase,t,u);draw();return screen(token.palmWorld())
   },end(){token.end();hookDriving=false;stamp=0;request()}}

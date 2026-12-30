@@ -13,9 +13,9 @@ module.exports=({c,ev,until,snap,click})=>async mode=>{
  await c('Emulation.setEmulatedMedia',{features:[{name:'prefers-reduced-motion',value:'no-preference'}]});
  await until("document.documentElement.dataset.uiMotion==='full'");
  await click(selector+' button');
- await until("['Wave','Jump','LookAround','ScratchHead','Sway','Celebrate'].includes(document.querySelector('"+selector+"')?.dataset.mascotState)");
+ await until("document.querySelector('"+selector+"')?.dataset.handPose==='contact'");
  if(await ev('location.hash')!==hash)throw Error('Scene changed route '+mode);
- await snap('scene-'+mode+'-action');
+ await snap('contact-'+mode);
  await c('Emulation.setEmulatedMedia',{features:[{name:'prefers-reduced-motion',value:'reduce'}]});
  await until("document.documentElement.dataset.uiMotion==='reduced'");
 };
