@@ -1,6 +1,6 @@
 # Ритм · закрытая бета
 
-Перед запуском сверьте [контрольный список релиза](RELEASE.md). Конфигурация Render использует ветку `beta-host`. Изменения в `preview/ritm-ui` сами туда не попадают.
+Действующая закрытая бета развёртывается автоматически из ветки onreza-beta на ONREZA. См. [проверку релиза](RELEASE.md). Ниже сохранены сведения о прежних вариантах размещения.
 
 [![Deploy to Render](https://render.com/images/deploy-to-render-button.svg)](https://render.com/deploy?repo=https%3A%2F%2Fgithub.com%2FAbyGnom%2FRitm%2Ftree%2Fbeta-host)
 

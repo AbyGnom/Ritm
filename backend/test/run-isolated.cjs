@@ -48,7 +48,9 @@ async function suite(file,browser=false) {
   const done=once(server,'exit');
   try {
     for(let i=0;i<200 && !ready && server.exitCode===null;i++) await sleep(100);
-    if(!ready || !(await fetch(base+'/api/v1/health')).ok)throw Error('QA API did not start');
+    if(!ready)throw Error('QA API did not start');
+    const health=await (await fetch(base+'/api/v1/health')).json();
+    if(!health.ok || health.version!==fs.readFileSync(path.join(root,'version.txt'),'utf8').trim())throw Error('Health check or version mismatch');
     const args=browser?[path.join(root,'tests',file)]:['--test','test/'+file];
     if(browser){
       config.RITM_QA_OUTPUT=path.join(work,'screens',path.basename(cwd));
@@ -120,4 +122,4 @@ async function main(){
     }
   } finally {run(pg('pg_ctl'),['-D',data,'-m','fast','-w','stop'])}
 }
-main().then(()=>fs.rmSync(cwd,{recursive:true,force:true,maxRetries:4})).catch(e=>{console.error(e.message);process.exitCode=1});
+main().then(()=>fs.rmSync(cwd,{recursive:true,force:true,maxRetries:12,retryDelay:200})).catch(e=>{console.error(e.message);process.exitCode=1});

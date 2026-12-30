@@ -8,6 +8,7 @@ async function req(path,{method='GET',body,cookie,account,share,guest,from=origi
 }
 function ok(r,status=200){assert.equal(r.status,status,JSON.stringify(r.data));return r.data}
 test('public beta startup, private signup gate, HTTPS cookies, shared database across accounts',{skip:!enabled},async()=>{
+ const logo=await fetch(base+'/logo.svg');assert.equal(logo.status,200);assert.match(logo.headers.get('content-type'),/^image\/svg\+xml/);
  const html=await fetch(base+'/');assert.equal(html.status,200);assert.equal(html.headers.get('x-robots-tag'),'noindex, nofollow');const body=await html.text();assert(body.includes('name="ritm-beta" content="closed"'));assert(!body.includes(process.env.BETA_SIGNUP_CODE));assert(!body.includes(process.env.INVITE_SECRET));
  for(const path of ['/backend/.env','/backend/src/main.ts','/render.yaml','/compose.yaml'])assert.equal((await fetch(base+path)).status,404);
  // Preparing Mini App code must not accidentally enable it on the website beta.

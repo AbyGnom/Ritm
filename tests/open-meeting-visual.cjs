@@ -33,6 +33,23 @@ process.exitCode=1; // An unexpected browser exit must not count as a pass.
  await until("document.querySelector('[data-quick]')!==null");
  assert(await ev("!document.querySelector('#guest-names-field') && !document.querySelector('#guests')"));
  const measure=()=>ev("(()=>{const a=document.querySelector('#quick-group').getBoundingClientRect(),b=document.querySelector('[data-action=quick-company]').getBoundingClientRect(),cta=document.querySelector('.quick-submit').getBoundingClientRect(),box=document.querySelector('.quick-summary').getBoundingClientRect();return {heightA:a.height,heightB:b.height,baseline:Math.abs(a.bottom-b.bottom),ctaWidth:cta.width,ctaHeight:cta.height,boxWidth:box.width,overflow:document.documentElement.scrollWidth>innerWidth}})()");
+ const layouts=async name=>{
+   for(const width of [320,390,1024,1440]){
+     await c('Emulation.setDeviceMetricsOverride',{width,height:900,deviceScaleFactor:1,mobile:width<600});
+     for(const theme of ['light','dark']){
+       if(await ev("document.documentElement.dataset.theme!=='"+theme+"'"))await click('[data-action=theme]');
+       await sleep(250);
+       assert(await ev("document.documentElement.scrollWidth<=innerWidth"),name+' overflow '+width+' '+theme);
+       if(name==='quick'){
+         const size=await measure();assert.equal(size.heightA,size.heightB);assert(size.ctaHeight<=50);
+         await ev("document.querySelector('.quick-form').scrollIntoView({block:'center',behavior:'instant'})");
+       }
+       if(width===320||width===1024)await snap(name+'-'+width+'-'+theme);
+     }
+   }
+   await click('[data-action=theme]');
+ };
+ await layouts('quick');
  let sizes=await measure();console.log('desktop sizes',sizes);assert.equal(sizes.heightA,sizes.heightB);assert(sizes.baseline<1);assert(sizes.ctaHeight<=50&&sizes.ctaWidth<sizes.boxWidth*.6);
  await ev("document.querySelector('.quick-form').scrollIntoView({block:'center',behavior:'instant'})");
  await snap('quick-standalone-light');
@@ -42,10 +59,16 @@ process.exitCode=1; // An unexpected browser exit must not count as a pass.
  sizes=await measure();assert(sizes.ctaHeight<=50&&!sizes.overflow);await snap('quick-standalone-mobile');
  await click('[data-action=quick-details]');
  assert(await ev("!document.querySelector('#guest-names-field') && !document.querySelector('#guests')"));
+ await layouts('details');
  await click('#create-form [type=submit]');
  await until("!!document.querySelector('#shared-link')?.value");
  const url=await ev("document.querySelector('#shared-link').value");
  assert(await ev("document.querySelector('.result-highlight').textContent.includes('Пригласите друзей') && !document.querySelector('[data-action=confirm]')"));
+ await layouts('results');
+ await ev("location.hash='#account'");await until("!!document.querySelector('#integration-panel')");
+ await layouts('profile');
+ await ev("location.hash='#home'");await until("!!document.querySelector('.home-service')");
+ await layouts('home');
  await c('Network.clearBrowserCookies');
  await c('Page.navigate',{url:base+'/?anonymousQA=1'+new URL(url).hash});
  await until("!!document.querySelector('#open-join-name')");

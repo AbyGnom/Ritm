@@ -14,7 +14,7 @@ import { IntegrationsModule } from './integrations.module';
 import {miniEnabled,validateMiniConfig} from './telegram-mini';
 import {validateMailConfig} from './email-auth';
 @Controller()
-class HealthController { constructor(private readonly db:PrismaService){} @Get('health') async health(){try{await this.db.$queryRaw`SELECT 1`;const release=process.env.RITM_RELEASE_SHA||process.env.RENDER_GIT_COMMIT||process.env.NF_GIT_SHA||'';return {ok:true,version:'0.3.8',...(/^[0-9a-f]{40}$/i.test(release)?{release}: {})}}catch{throw new ServiceUnavailableException('База данных недоступна.')}} }
+class HealthController { constructor(private readonly db:PrismaService){} @Get('health') async health(){try{await this.db.$queryRaw`SELECT 1`;const release=process.env.RENDER_GIT_COMMIT||process.env.NF_GIT_SHA||process.env.RITM_RELEASE_SHA||'';return {ok:true,version:'0.3.9',...(/^[0-9a-f]{40}$/i.test(release)?{release}: {})}}catch{throw new ServiceUnavailableException('База данных недоступна.')}} }
 @Module({imports:[DatabaseModule,AuthModule,MeetingsModule,CompaniesModule,IntegrationsModule],controllers:[HealthController]})
 class AppModule{}
 async function bootstrap(){
@@ -70,7 +70,7 @@ async function bootstrap(){
     res.type('html').send(html);
  });
  if(beta)server.get('/robots.txt',(_req,res)=>res.type('text/plain').send('User-agent: *\nDisallow: /\n'));
- server.get('/logo.svg',(_req,res)=>res.sendFile(resolve(root,'logo.svg')));
+ server.get('/logo.svg',(_req,res)=>res.sendFile('logo.svg',{root}));
  server.get(['/', '/index.html'],(_req,res)=>{
     const html=readFileSync(resolve(root,'index.html'),'utf8').replace('</head>','<meta name="ritm-backend" content="/api/v1"><meta name="ritm-meeting-chat" content="2">\n<meta name="ritm-email" content="'+(mail.driver==='off'?'off':mail.required?'required':'enabled')+'">\n'+(beta?'<meta name="ritm-beta" content="closed">\n':'')+'</head>');
     res.setHeader('Cache-Control','no-store');res.type('html').send(html);

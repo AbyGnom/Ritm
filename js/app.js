@@ -446,8 +446,9 @@ function discordInstallSection(status){
 function integrationsPanel(){
  const rows=['telegram','discord'].map(p=>{
   const linked=integrationStatus.identities?.find(i=>i.provider===p),status=integrationStatus[p]||{},pending=integrationLinks.get(p);
-  const label=linked?'Подтверждён ✓':(status.ready||status.oauthReady)?'Доступен':status.configured?'Подключается':'Не настроен';
-  const description=p==='telegram'?'Голосование и встречи в мессенджере':'Голосование через бота на сервере';
+  const waiting=p==='telegram'&&status.transport==='webhook'&&status.deliveryVerified===false;
+  const label=linked?'Подтверждён ✓':waiting?'Проверка':(status.ready||status.oauthReady)?'Доступен':status.configured?'Подключается':'Не настроен';
+  const description=waiting?'После запуска ещё нет сообщений от бота. Отправьте /help в личном чате с ним и проверьте ответ.':p==='telegram'?'Голосование и встречи в мессенджере':'Голосование через бота на сервере';
   let controls='';
   if(linked){
    controls='<div class="integration-identity"><span class="integration-identity-label">Ваш аккаунт</span><strong>'+esc(linked.username?'@'+linked.username:linked.displayName||'Аккаунт подтверждён')+'</strong></div><div class="integration-actions">'+(p==='discord'&&status.oauthReady?action('Переподключить Discord ↗','discord-oauth','quiet sm'):'')+action('Отключить','unlink-provider','quiet sm','data-provider="'+p+'"')+'</div>';

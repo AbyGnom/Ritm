@@ -53,6 +53,15 @@ process.exitCode=1; // An unexpected browser exit must not count as a pass.
  assert(await ev("document.querySelector('main').textContent.includes('Друг QA')"));
  await click('[data-action=company-join]');
  await until("location.hash.startsWith('#group/') && document.querySelector('.company-workspace')");
+ for(const width of [320,390,1024,1440]){
+   await c('Emulation.setDeviceMetricsOverride',{width,height:900,deviceScaleFactor:1,mobile:width<600});
+   for(const theme of ['light','dark']){
+     if(await ev("document.documentElement.dataset.theme!=='"+theme+"'"))await click('[data-action=theme]');
+     await sleep(250);assert(await ev('document.documentElement.scrollWidth<=innerWidth'),'company '+width+' '+theme);
+     if(width===320)await snap('company-'+width+'-'+theme);
+   }
+ }
+ await c('Emulation.setDeviceMetricsOverride',{width:390,height:844,deviceScaleFactor:1,mobile:true});
  const friendWorkspace=await (await fetch(base+'/api/v1/workspace',{headers:{Cookie:friend.cookie}})).json();
  assert.equal(friendWorkspace.groups.length,1);assert(friendWorkspace.meetings[0].myParticipantId);
  await c('Network.clearBrowserCookies');await c('Network.setCookie',{name:cookieName,value:cookieValue,url:base,httpOnly:true,sameSite:'Strict'});
@@ -61,6 +70,16 @@ process.exitCode=1; // An unexpected browser exit must not count as a pass.
  await click('.notice-inbox-button');await until("document.querySelector('#notice-dropdown')?.hidden===false && document.querySelector('.notice-entry')");
  assert(await ev("location.hash==='#meetings' && document.querySelector('#notice-dropdown').getBoundingClientRect().right<=innerWidth"));
  await snap('company-notice-dropdown-mobile');
+ for(const width of [320,390,1024,1440]){
+   await c('Emulation.setDeviceMetricsOverride',{width,height:900,deviceScaleFactor:1,mobile:width<600});
+   for(const theme of ['light','dark']){
+     if(await ev("document.documentElement.dataset.theme!=='"+theme+"'"))await click('[data-action=theme]');
+     if(await ev("document.querySelector('#notice-dropdown').hidden"))await click('.notice-inbox-button');
+     await sleep(250);
+     assert(await ev("(()=>{const box=document.querySelector('#notice-dropdown').getBoundingClientRect();return box.width>0&&box.left>=0&&box.right<=innerWidth&&document.documentElement.scrollWidth<=innerWidth})()"),'dropdown '+width+' '+theme);
+     if(width===320||width===1024)await snap('notice-'+width+'-'+theme);
+   }
+ }
  await c('Emulation.setDeviceMetricsOverride',{width:1440,height:900,deviceScaleFactor:1,mobile:false});
  await snap('company-notice-dropdown-desktop');
  await click('.notice-entry');

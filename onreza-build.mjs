@@ -1,3 +1,4 @@
+import {execFileSync} from 'node:child_process';
 import {cp, mkdir, writeFile, stat} from 'node:fs/promises';
 import {resolve, join} from 'node:path';
 // Git clone contains only release source; never copy .env or local data.
@@ -10,14 +11,22 @@ for(const p of ['index.html','mini.html','logo.svg','version.txt','css','js','as
   await cp(join(root,p),join(app,p),{recursive:true});
 for(const p of ['dist','prisma','node_modules','package.json','render-start.mjs','release-check.mjs'])
   await cp(join(root,'backend',p),join(backend,p),{recursive:true,verbatimSymlinks:true});
+// Never inherit a stale manual SHA from a preceding deployment.
+let revision='';
+try {
+ const head=execFileSync('git',['rev-parse','HEAD'],{encoding:'utf8',stdio:['ignore','pipe','ignore']}).trim();
+ if(/^[a-f0-9]{40}$/.test(head))revision=head;
+} catch { /* Source archive without Git metadata. Omit release in health. */ }
 await writeFile(join(app,'entry.mjs'),`import {fileURLToPath} from 'node:url';
 process.chdir(fileURLToPath(new URL('./backend/',import.meta.url)));
 process.env.HOST='0.0.0.0';
+delete process.env.RITM_RELEASE_SHA;
+if ('${revision}') process.env.RITM_RELEASE_SHA='${revision}';
 // Probe only public endpoints; never send API tokens or account data.
-for(const [name,url] of [['Telegram','https://api.telegram.org/'],['Discord','https://discord.com/api/v10/gateway']]){
+void Promise.all([['Telegram','https://api.telegram.org/'],['Discord','https://discord.com/api/v10/gateway']].map(async ([name,url])=>{
  try { const r=await fetch(url,{signal:AbortSignal.timeout(6000),redirect:'manual'}); console.log('Ritm connectivity',name,r.status); }
  catch(e){ console.log('Ritm connectivity',name,'unreachable',e.cause?.code||e.name); }
-}
+}));
 await import('./backend/render-start.mjs');
 `);
 await mkdir(join(out,'.onreza'),{recursive:true});
