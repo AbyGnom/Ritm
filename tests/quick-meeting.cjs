@@ -34,10 +34,21 @@ process.exitCode=1; // An unexpected browser exit must not count as a pass.
  await ev("document.querySelector('#guests').value='Саша, Дима'");
  await click('[data-action=quick-company]');
  await ev("document.querySelector('#new-company-name').value='На выходных'");
+ assert(await ev("document.querySelector('#guest-names-field').hidden && document.querySelector('#guests').disabled && !document.querySelector('#guests').required"));
  await snap('quick-desktop');
  await c('Emulation.setDeviceMetricsOverride',{width:390,height:844,deviceScaleFactor:1,mobile:true});
  await snap('quick-mobile');
  await click('#create-form [type=submit]');
+ await until("document.querySelector('[data-action=company-shared-link]')");
+ const workspace=await(await fetch(base+'/api/v1/workspace',{headers:{Cookie:owner.cookie}})).json();
+ const created=workspace.meetings.find(m=>m.title==='Поиграть вечером');
+ assert.equal(created.participants.length,1);
+ await click('[data-action=company-shared-link]');
+ await until("document.querySelector('#company-share-url')?.value.includes('#company-join/c_')");
+ await click('[data-close-share]');
+ // Keep the legacy anonymous guest/chat path covered: the organizer can still add named guests after creation.
+ for(const name of ['Саша','Дима'])await post('/companies/'+created.groupId+'/members',{name,meetingId:created.id},owner.cookie);
+ await c('Page.reload',{ignoreCache:true});
  await until("document.querySelector('#shared-link')?.value");
  const url=await ev("document.querySelector('#shared-link').value"),results=await ev("location.href");
  await until("!!document.querySelector('.intro-actions a[href^=\"#group/\"]')");
@@ -103,7 +114,7 @@ process.exitCode=1; // An unexpected browser exit must not count as a pass.
  await click('a[href^="#create/repeat-"]');
  await until("!!document.querySelector('[data-quick]')");
  assert.equal(await ev("document.querySelector('#title').value"),'Поиграть вечером');
- assert.equal(await ev("document.querySelector('#guests').value.split(',').length"),2);
+ assert(await ev("document.querySelector('#guest-names-field').hidden && document.querySelector('#guests').disabled"));
  await click('[data-action=quick-details]');
  assert.equal(await ev("document.querySelectorAll('[data-slot]').length"),3);
  await click('#create-form [type=submit]');

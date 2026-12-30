@@ -17,7 +17,7 @@ const pg = name => path.join(process.env.PG_BIN || '', name);
 const node = process.execPath;
 const secret = () => randomBytes(32).toString('hex');
 const env = {};
-for (const key of ['PATH','SystemRoot','COMSPEC','PATHEXT','TEMP','TMP','HOME','USERPROFILE','LOCALAPPDATA','APPDATA','LANG']) {
+for (const key of ['PATH','SystemRoot','COMSPEC','PATHEXT','TEMP','TMP','HOME','USERPROFILE','LOCALAPPDATA','APPDATA','LANG','RITM_BROWSER_EXE']) {
   if (process.env[key]) env[key] = process.env[key];
 }
 const run = (binary,args) => execFileSync(binary,args,{cwd,env,windowsHide:true,stdio:'inherit'});
@@ -96,7 +96,7 @@ async function main(){
     run(node,[require.resolve('prisma/build/index.js'),'migrate','deploy']);
     const browser=process.argv[2]==='--browser';
     const filters=process.argv.slice(browser?3:2);
-    const candidates=browser?['company-camp-server.cjs','avatar-wardrobe-visual.cjs','quick-meeting.cjs','mini-visual.cjs','email-auth-visual.cjs']:
+    const candidates=browser?['company-shared-visual.cjs','company-camp-server.cjs','avatar-wardrobe-visual.cjs','quick-meeting.cjs','mini-visual.cjs','email-auth-visual.cjs']:
       fs.readdirSync(path.join(cwd,'test')).filter(file=>file.endsWith('.test.cjs'));
     const files=candidates.filter(file=>!filters.length||filters.some(filter=>file.includes(filter)));
     if(!files.length)throw Error('No matching tests');

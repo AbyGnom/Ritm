@@ -17,14 +17,15 @@ const messageSchema=z.discriminatedUnion('kind',[
  z.object({clientId:uuid,kind:z.literal('poll'),meetingId:uuid})
 ]);
 const joinSchema=z.object({token:z.string().max(100)});
+const shareSchema=z.object({rotate:z.boolean().optional().default(false)}).strict();
 const addMemberSchema=z.object({name,meetingId:uuid.nullish()}).strict();
 const avatarSchema=z.object({avatarId:z.enum(['01','02','03','04']).nullable()}).strict();
 const profileSchema=z.object({bio:z.string().trim().max(160),platforms:z.array(z.enum(['steam','discord','telegram'])).max(3)});
 const readSchema=z.object({ids:z.array(uuid).max(100).optional(),all:z.literal(true).optional()}).refine(v=>v.all||!!v.ids?.length);
-function sig(id:string){return createHmac('sha256',process.env.INVITE_SECRET!).update('ritm-company-join-v1:'+id).digest('base64url')}
-function tokenId(token:string){
- const [id,s,...rest]=token.split('.');
- if(rest.length||!uuid.safeParse(id).success||!s||!/^[A-Za-z0-9_-]{43}$/.test(s)||!timingSafeEqual(Buffer.from(s),Buffer.from(sig(id))))throw invalid();
+function sig(id:string,shared=false){return createHmac('sha256',process.env.INVITE_SECRET!).update((shared?'ritm-company-shared-join-v1:':'ritm-company-join-v1:')+id).digest('base64url')}
+function tokenId(token:string,shared=false){
+ const [id,s,...rest]=(shared?token.slice(2):token).split('.');
+ if(rest.length||!uuid.safeParse(id).success||!s||!/^[A-Za-z0-9_-]{43}$/.test(s)||!timingSafeEqual(Buffer.from(s),Buffer.from(sig(id,shared))))throw invalid();
  return id;
 }
 const msgInclude={author:{select:{id:true,name:true,userId:true}}} satisfies Prisma.CompanyMessageInclude;
@@ -110,14 +111,52 @@ class CompaniesService{
    return {token:joinId+'.'+sig(joinId),expiresAt:joinExpiresAt.toISOString(),name:member.name};
   })
  }
+ async issueShared(user:Account,id:string,raw:unknown){
+  const {rotate}=parse(shareSchema,raw);
+  return this.db.$transaction(async tx=>{
+   await this.lockCompany(tx,id);const {company}=await this.owner(tx,user,id);
+   const reuse=!rotate&&company.sharedJoinId&&company.sharedJoinExpiresAt&&company.sharedJoinExpiresAt>new Date();
+   const joinId=reuse?company.sharedJoinId!:randomUUID(),expiresAt=reuse?company.sharedJoinExpiresAt!:new Date(Date.now()+7*86400000);
+   if(!reuse)await tx.company.update({where:{id},data:{sharedJoinId:joinId,sharedJoinExpiresAt:expiresAt}});
+   return {token:'c_'+joinId+'.'+sig(joinId,true),expiresAt:expiresAt.toISOString()};
+  });
+ }
+ private async joinShared(user:Account,token:string){
+  const id=tokenId(token,true);
+  return this.db.$transaction(async tx=>{
+   const initial=await tx.company.findUnique({where:{sharedJoinId:id}});if(!initial)throw invalid();
+   await this.lockCompany(tx,initial.id);
+   const company=await tx.company.findUnique({where:{sharedJoinId:id}});
+   if(!company||!company.sharedJoinExpiresAt||company.sharedJoinExpiresAt<=new Date())throw invalid();
+   if(await tx.companyMember.findUnique({where:{companyId_userId:{companyId:company.id,userId:user.id}}}))return {companyId:company.id};
+   if(await tx.companyMember.count({where:{companyId:company.id}})>=51)throw new BadRequestException('В компании уже 50 гостей.');
+   await tx.$queryRaw`SELECT id FROM "Meeting" WHERE "companyId"=${company.id}::uuid ORDER BY id FOR UPDATE`;
+   const meetings=await tx.meeting.findMany({where:{companyId:company.id,deletedAt:null,confirmedSlotId:null,slots:{some:{startAt:{gt:new Date()}}}},include:{participants:true}});
+   // Never claim an existing named seat. Make a unique display name for a new account.
+   const used=new Set((await tx.companyMember.findMany({where:{companyId:company.id},select:{nameKey:true}})).map(p=>p.nameKey));
+   for(const meeting of meetings)for(const person of meeting.participants)used.add(person.nameKey);
+   let display=user.name,number=2;while(used.has(nameKey(display))){const suffix=' ('+(number++)+')';display=user.name.slice(0,40-suffix.length)+suffix;}
+   const member=await tx.companyMember.create({data:{companyId:company.id,userId:user.id,name:display,nameKey:nameKey(display),role:MemberRole.MEMBER}});
+   for(const meeting of meetings){
+    if(meeting.participants.length>=51)continue;
+    await tx.meetingParticipant.create({data:{meetingId:meeting.id,companyMemberId:member.id,userId:user.id,name:display,nameKey:member.nameKey,role:ParticipantRole.GUEST}});
+    await tx.meeting.update({where:{id:meeting.id},data:{updatedAt:new Date()}});
+   }
+   await publishNotices(tx,[company.ownerId],'company.joined',{company:company.name,person:display,href:'#group/'+company.id},user.id);
+   return {companyId:company.id};
+  },{timeout:15000});
+ }
  async preview(raw:unknown){
-  const id=tokenId(parse(joinSchema,raw).token);
+  const token=parse(joinSchema,raw).token;
+  if(token.startsWith('c_')){const id=tokenId(token,true),company=await this.db.company.findUnique({where:{sharedJoinId:id}});if(!company||!company.sharedJoinExpiresAt||company.sharedJoinExpiresAt<=new Date())throw invalid();return {company:company.name,shared:true};}
+  const id=tokenId(token);
   const member=await this.db.companyMember.findUnique({where:{joinId:id},include:{company:true}});
   if(!member||member.userId||!member.joinExpiresAt||member.joinExpiresAt<=new Date())throw invalid();
   return {company:member.company.name,name:member.name};
  }
  async join(user:Account,raw:unknown){
-  const id=tokenId(parse(joinSchema,raw).token);
+  const token=parse(joinSchema,raw).token;if(token.startsWith('c_'))return this.joinShared(user,token);
+  const id=tokenId(token);
   return this.db.$transaction(async tx=>{
    const initial=await tx.companyMember.findUnique({where:{joinId:id}});if(!initial)throw invalid();
    await this.lockCompany(tx,initial.companyId);
@@ -140,6 +179,8 @@ class CompaniesService{
    const m=await tx.companyMember.findFirst({where:{id:memberId,companyId:id,role:MemberRole.MEMBER}});if(!m)throw missing();if(!m.userId)throw new ConflictException('Участник ещё не подключён к чату.');
    await tx.$queryRaw`SELECT id FROM "Meeting" WHERE "companyId"=${id}::uuid ORDER BY id FOR UPDATE`;
    await tx.companyMember.update({where:{id:m.id},data:{userId:null,joinId:null,joinExpiresAt:null}});
+   // A removed member must not be able to rejoin using the old shared link.
+   await tx.company.update({where:{id},data:{sharedJoinId:null,sharedJoinExpiresAt:null}});
    await tx.meetingAccessRequest.updateMany({where:{participant:{companyMemberId:m.id},decision:{in:["pending","approved"]}},data:{decision:"declined"}});
    await tx.meetingParticipant.updateMany({where:{companyMemberId:m.id,meeting:{deletedAt:null,confirmedSlotId:null}},data:{userId:null,claimHash:null}});
    // The next account must not inherit the previous person's opt-in preferences.
@@ -194,6 +235,7 @@ class CompaniesController{
  @Delete('companies/:id') async remove(@Req() req:Request,@Param('id') id:string){return this.service.remove(await this.auth.require(req),parse(uuid,id))}
  @Get('companies/:id/chat') async history(@Req() req:Request,@Param('id') id:string,@Query('before') before?:string,@Query('after') after?:string){return this.service.history(await this.auth.require(req),parse(uuid,id),before,after)}
  @Post('companies/:id/chat') async send(@Req() req:Request,@Param('id') id:string,@Body() raw:unknown){return this.service.send(await this.auth.require(req),parse(uuid,id),raw)}
+ @Post('companies/:id/share') async share(@Req() req:Request,@Param('id') id:string,@Body() raw:unknown){return this.service.issueShared(await this.auth.require(req),parse(uuid,id),raw)}
  @Post('companies/:id/members') async addMember(@Req() req:Request,@Param('id') id:string,@Body() raw:unknown){return this.service.addMember(await this.auth.require(req),parse(uuid,id),raw)}
  @Post('companies/:id/members/:memberId/invite') async invite(@Req() req:Request,@Param('id') id:string,@Param('memberId') mid:string){return this.service.issue(await this.auth.require(req),parse(uuid,id),parse(uuid,mid))}
  @Post('companies/:id/members/:memberId/disconnect') async disconnect(@Req() req:Request,@Param('id') id:string,@Param('memberId') mid:string){return this.service.disconnect(await this.auth.require(req),parse(uuid,id),parse(uuid,mid))}

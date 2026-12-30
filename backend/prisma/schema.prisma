@@ -72,6 +72,8 @@ model Company {
   createdAt  DateTime        @default(now())
   members    CompanyMember[]
   meetings   Meeting[]
+  sharedJoinId String? @unique @db.Uuid
+  sharedJoinExpiresAt DateTime?
   messages   CompanyMessage[]
   @@unique([ownerId, nameKey])
 }

@@ -228,3 +228,5 @@ body[data-view=results] .camp-member-label {margin-top:-14px}
 .mobile-nav a[href="#meetings"] {position:relative}
 .mobile-nav .talk-unread {position:absolute;top:3px;left:calc(50% + 10px)}
 .status-line a.talk-unread {min-width:26px;height:26px}
+
+#guest-names-field[hidden],#company-guest-hint[hidden]{display:none!important}

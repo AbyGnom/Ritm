@@ -19,7 +19,7 @@ const createSchema=z.object({
   title:z.string().trim().min(1,'Введите название встречи.').max(100),
   group:z.string().trim().max(60).optional().default(''),
   groupId:uuid.nullish(),note:z.string().trim().max(300).optional().default(''),
-  guests:z.array(name).min(1,'Добавьте хотя бы одного гостя.').max(50),
+  guests:z.array(name).max(50).default([]),
   zone:z.string().min(1).max(70),
   identityRequired:z.boolean().optional().default(false),
   slots:z.array(z.object({date:z.string().regex(/^\d{4}-\d{2}-\d{2}$/),start:z.string().regex(/^([01]\d|2[0-3]):[0-5]\d$/),end:z.string().regex(/^([01]\d|2[0-3]):[0-5]\d$/)})).min(1).max(12)
@@ -156,6 +156,7 @@ export class MeetingsService {
  }
  async create(user:Account,raw:unknown){
   const input=parse(createSchema,raw),slots=validateSlots(input);
+  if(!input.groupId&&!input.group&&!input.guests.length)throw new BadRequestException('Добавьте хотя бы одного гостя.');
   const people=[user.name,...input.guests],keys=people.map(nameKey);
   if(new Set(keys).size!==keys.length)throw new BadRequestException('Имена участников должны отличаться.');
   return this.db.$transaction(async tx=>{
@@ -180,7 +181,9 @@ export class MeetingsService {
     if(companyId){const locked=await tx.$queryRaw<{id:string}[]>`SELECT id FROM "Company" WHERE id=${companyId}::uuid FOR UPDATE`;if(!locked.length)throw new NotFoundException('Компания больше не существует.');}
     if(companyId){
       // Another meeting may have added people while we waited for the company lock.
-      const members=await tx.companyMember.findMany({where:{companyId,role:MemberRole.MEMBER},select:{nameKey:true}});
+      const members=await tx.companyMember.findMany({where:{companyId,role:MemberRole.MEMBER},select:{nameKey:true,name:true}});
+      // An empty roster from the company flow means use the current company members.
+      if(!input.guests.length)for(const member of members){if(!keys.includes(member.nameKey)){people.push(member.name);keys.push(member.nameKey);}}
       const existing=new Set(members.map(member=>member.nameKey));
       const added=keys.slice(1).filter(key=>!existing.has(key));
       if(added.length&&members.length+added.length>50)throw new BadRequestException('В компании может быть не больше 50 гостей. Уберите новые имена или создайте другую компанию.');
@@ -246,6 +249,7 @@ export class MeetingsService {
     if(m.confirmedSlotId)throw new ConflictException('Встреча уже подтверждена.');
     const r=rank(m),slot=r.slots.find(s=>s.id===input.slotId);
     const scheduled=m.slots.find(s=>s.id===input.slotId);if(scheduled&&scheduled.startAt.getTime()<=Date.now())throw new ConflictException('Это время уже прошло. Выберите будущее окно или создайте новую встречу.');
+    if(r.total<2)throw new ConflictException('Сначала пригласите хотя бы одного участника.');
     if(!r.complete)throw new ConflictException('Сначала дождитесь всех ответов.');
     if(!slot||!slot.count)throw new BadRequestException('Этот вариант никому не подходит.');
     if(slot.count!==r.total&&!input.allowPartial)throw new ConflictException('Не все участники свободны. Подтвердите частичный вариант явно.');
