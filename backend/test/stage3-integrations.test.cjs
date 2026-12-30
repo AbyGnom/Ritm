@@ -88,3 +88,17 @@ test('Telegram adapter rejects group/foreign callback, uses actual private sende
  runner.stop();
  }finally{global.fetch=oldFetch}
 });
+test('verified bot accounts join open standalone meetings and vote without selecting another name',async()=>{
+ const db=new PrismaClient(),engine=new BotEngine(db,new MeetingsService(db));try{
+ const owner=await account('Open host'),friend=await account('Open bot friend'),dc=actor('discord','Distinct native name');
+ const link=await issueLinkCode(db,friend.id,'discord');assert.match((await engine.command(dc,'link',link.code)).text,/Подключено!/);
+ const m=ok(await req('/meetings',{method:'POST',cookie:owner.cookie,body:{...plan,title:'Open bot poll',group:'',guests:[],openJoin:true}}),201);
+ const ballot=await engine.command(dc,'join',m.botInvite);
+ assert(buttons(ballot).some(b=>b.data.startsWith('v:')));
+ await engine.action(dc,buttons(ballot).find(b=>b.data.startsWith('v:')).data);
+ assert.match((await engine.action(dc,find(ballot,'Сохранить ответ'))).text,/Ответ сохранён/);
+ const view=ok(await req('/workspace',{cookie:owner.cookie})).meetings.find(x=>x.id===m.id);
+ assert.equal(view.participants.length,2);assert.equal(view.participants[1].name,'Open bot friend');
+ assert.deepEqual(view.votes[view.participants[1].id],[m.slots[0].id]);
+ }finally{await db.$disconnect()}
+});

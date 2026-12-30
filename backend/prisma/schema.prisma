@@ -109,6 +109,7 @@ model Meeting {
   note            String               @default("")
   zone            String
   identityRequired Boolean             @default(false)
+  openJoin         Boolean             @default(false)
   createdAt       DateTime             @default(now())
   updatedAt       DateTime             @updatedAt
   deletedAt       DateTime?

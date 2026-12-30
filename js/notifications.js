@@ -4,6 +4,7 @@
  const clean=(value,max=160)=>String(value??'').trim().slice(0,max);
  const TYPES={
   'hook.preview':()=>({tone:'success',icon:'check',title:'Тестовое уведомление',body:'Босс на связи!',meta:'Проверка хука · данные не меняются',duration:4800}),
+  'meeting.participant-joined':p=>({tone:'success',icon:'check',title:'Новый участник встречи',body:clean(p.person,60),meta:clean(p.meeting,100),action:'К встрече',href:p.href}),
   'meeting.created':p=>({tone:'success',icon:'calendar',title:'Встреча создана',body:clean(p.meeting),meta:p.total?'Участников: '+p.total+' · можно отправить приглашение':'Приглашение готово',action:p.href?'К встрече':null,href:p.href}),
   'vote.received':p=>({tone:'success',icon:'vote',title:p.updated?'Ответ обновлён':'Новый ответ',body:[clean(p.person,60),clean(p.meeting,100)].filter(Boolean).join(' · '),meta:p.answered===p.total?'Все участники ответили':p.answered+' из '+p.total+' ответили',action:p.href?'К встрече':null,href:p.href,duration:5600,progress:[p.answered,p.total]}),
   'vote.saved':p=>({tone:'success',icon:'check',title:p.updated?'Ответ обновлён':'Ответ сохранён',body:clean(p.meeting),meta:p.local?'Ответ учтён в результатах встречи':'Передайте ссылку с ответом организатору'}),

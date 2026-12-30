@@ -31,10 +31,9 @@ process.exitCode=1; // An unexpected browser exit must not count as a pass.
  await until("document.querySelector('[data-quick]')!==null");
  await click('[data-action=quick-plan][data-index="1"]');
  await click('[data-period=evening]');
- await ev("document.querySelector('#guests').value='Саша, Дима'");
  await click('[data-action=quick-company]');
  await ev("document.querySelector('#new-company-name').value='На выходных'");
- assert(await ev("document.querySelector('#guest-names-field').hidden && document.querySelector('#guests').disabled && !document.querySelector('#guests').required"));
+ assert(await ev("!document.querySelector('#guest-names-field') && !document.querySelector('#guests')"));
  await snap('quick-desktop');
  await c('Emulation.setDeviceMetricsOverride',{width:390,height:844,deviceScaleFactor:1,mobile:true});
  await snap('quick-mobile');
@@ -114,7 +113,7 @@ process.exitCode=1; // An unexpected browser exit must not count as a pass.
  await click('a[href^="#create/repeat-"]');
  await until("!!document.querySelector('[data-quick]')");
  assert.equal(await ev("document.querySelector('#title').value"),'Поиграть вечером');
- assert(await ev("document.querySelector('#guest-names-field').hidden && document.querySelector('#guests').disabled"));
+ assert(await ev("!document.querySelector('#guest-names-field') && !document.querySelector('#guests')"));
  await click('[data-action=quick-details]');
  assert.equal(await ev("document.querySelectorAll('[data-slot]').length"),3);
  await click('#create-form [type=submit]');

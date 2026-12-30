@@ -30,10 +30,10 @@ process.exitCode=1; // An unexpected browser exit must not count as a pass.
  const click=selector=>ev('document.querySelector('+JSON.stringify(selector)+').click()');
 
  await until("document.querySelector('[data-quick]')!==null");
- assert(await ev("!document.querySelector('#guest-names-field').hidden && document.querySelector('#guests').required"));
+ assert(await ev("!document.querySelector('#guest-names-field') && !document.querySelector('#guests')"));
  await click('[data-action=quick-company]');
  await ev("document.querySelector('#new-company-name').value='Закрытая компания QA'");
- assert(await ev("document.querySelector('#guest-names-field').hidden && document.querySelector('#guests').disabled && getComputedStyle(document.querySelector('#guest-names-field')).display==='none'"));
+ assert(await ev("!document.querySelector('#guest-names-field') && !document.querySelector('#guests')"));
  await snap('company-no-roster-desktop');
  await c('Emulation.setDeviceMetricsOverride',{width:390,height:844,deviceScaleFactor:1,mobile:true});
  await snap('company-no-roster-mobile');
