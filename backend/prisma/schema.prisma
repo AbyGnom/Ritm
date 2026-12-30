@@ -290,3 +290,9 @@ model EmailAction {
   @@index([userId, purpose, createdAt])
   @@index([expiresAt])
 }
+// Deduplicates signed Telegram webhook updates without retaining personal data.
+model TelegramWebhookReceipt {
+  updateId   BigInt   @id
+  receivedAt DateTime @default(now())
+  @@index([receivedAt])
+}

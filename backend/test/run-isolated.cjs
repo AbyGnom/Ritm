@@ -30,7 +30,7 @@ async function port() {
   return value;
 }
 async function suite(file,browser=false) {
-  const beta = file==='public-beta.test.cjs', mini = ['telegram-mini.test.cjs','mini-visual.cjs'].includes(file), mail=['email-auth.test.cjs','email-auth-visual.cjs'].includes(file);
+  const webhook=file==='telegram-webhook.test.cjs', beta = webhook||file==='public-beta.test.cjs', mini = ['telegram-mini.test.cjs','mini-visual.cjs'].includes(file), mail=['email-auth.test.cjs','email-auth-visual.cjs'].includes(file);
   const httpPort = await port();
   const base = 'http://127.0.0.1:'+httpPort;
   const config = {...env,PORT:String(httpPort),HOST:'127.0.0.1',FRONTEND_DIR:root,
@@ -38,6 +38,7 @@ async function suite(file,browser=false) {
     TELEGRAM_BOT_POLLING:'off',NODE_ENV:'test',
     ...(mini?{TELEGRAM_MINI_APP_ENABLED:'1',TELEGRAM_BOT_TOKEN:'123456789:DISPOSABLE_'+secret()}:{}),
     ...(mail?{RITM_MAIL_DRIVER:'test',RITM_EMAIL_REQUIRED:'1',PUBLIC_ORIGIN:base,RITM_TEST_MAILBOX_PATH:path.join(cwd,file+'.mailbox')}:{ }),
+    ...(webhook?{TELEGRAM_BOT_MODE:'webhook',TELEGRAM_WEBHOOK_SECRET:secret(),TELEGRAM_BOT_USERNAME:'RitmQATestBot'}:{}),
     ...(beta?{NODE_ENV:'production',RITM_PUBLIC_BETA:'1',PUBLIC_ORIGIN:'https://qa.example.test',BETA_SIGNUP_CODE:secret()}:{}),
   };
   console.log('Testing',file);

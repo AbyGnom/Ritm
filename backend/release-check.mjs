@@ -26,6 +26,14 @@ export function validateRelease(env){
  if(env.RITM_TRUST_PROXY_HOPS!==undefined&&env.RITM_TRUST_PROXY_HOPS!=='1')
    errors.push('RITM_TRUST_PROXY_HOPS permits only one trusted proxy');
  if(env.RITM_RELEASE_SHA!==undefined&&!/^[a-f0-9]{40}$/i.test(env.RITM_RELEASE_SHA))errors.push('RITM_RELEASE_SHA must be a full Git commit SHA');
+ const telegramMode=env.TELEGRAM_BOT_MODE;
+ if(telegramMode&&!['polling','webhook'].includes(telegramMode))errors.push('Invalid TELEGRAM_BOT_MODE');
+ if(telegramMode==='webhook'){
+   const secret=env.TELEGRAM_WEBHOOK_SECRET||'',username=env.TELEGRAM_BOT_USERNAME||'';
+   if(!/^[A-Za-z0-9_-]{32,256}$/.test(secret)||secret===env.INVITE_SECRET||secret===env.BETA_SIGNUP_CODE)errors.push('Set an independent TELEGRAM_WEBHOOK_SECRET of 32–256 URL-safe characters');
+   if(!/^[A-Za-z0-9_]{5,32}$/.test(username)||!/bot$/i.test(username))errors.push('Set TELEGRAM_BOT_USERNAME to the bot username');
+   if(env.TELEGRAM_BOT_TOKEN)errors.push('Do not set TELEGRAM_BOT_TOKEN in receive-only webhook mode');
+ }else if(env.TELEGRAM_WEBHOOK_SECRET||env.TELEGRAM_BOT_USERNAME)errors.push('Set TELEGRAM_BOT_MODE=webhook for webhook configuration');
  if(env.TELEGRAM_BOT_TOKEN){
    if(!/^\d+:[\w-]{20,}$/.test(env.TELEGRAM_BOT_TOKEN)||env.TELEGRAM_BOT_TOKEN.includes('DISPOSABLE_'))errors.push('Check TELEGRAM_BOT_TOKEN');
    if(env.TELEGRAM_BOT_POLLING==='off')errors.push('Polling is disabled for the configured Telegram bot');
@@ -53,6 +61,7 @@ if(process.argv[1]&&pathToFileURL(process.argv[1]).href===import.meta.url){
    validateRelease(process.env);checkBuild();
    console.log('PASS closed beta configuration and build');
    for(const name of ['TELEGRAM_BOT_TOKEN','DISCORD_BOT_TOKEN','DISCORD_OAUTH_CLIENT_ID'])console.log(name,process.env[name]?'configured':'disabled');
+   console.log('Telegram webhook',process.env.TELEGRAM_BOT_MODE==='webhook'?'configured':'disabled');
    console.log('Email delivery',process.env.RITM_MAIL_DRIVER==='resend'?'configured':'disabled');
  }catch(error){console.error(error.message);process.exitCode=1}
 }
