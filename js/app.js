@@ -151,7 +151,7 @@ function home(){
          </div><div class="chapter-detail">
          <p>Предложите время встречи. Друзья отметят удобные варианты, а Ритм покажет, когда свободны все.</p>
          <div class="chapter-actions">${btn('Создать встречу '+icon('arrow',18),'#create','primary')}${action('Пример '+icon('arrow',15),'demo','quiet')}</div>
-         <div class="chapter-note">Для обычной встречи гостям достаточно ссылки.</div><button type="button" class="pulse-send" data-pulse-send>Пустить импульс ${icon('arrow',12)}</button></div>
+         <div class="chapter-note">Для обычной встречи гостям достаточно ссылки.</div></div>
        </div>
      </section>
      <section class="pulse-chapter align-right" data-chapter="1">
@@ -159,7 +159,7 @@ function home(){
 
          <h2>Каждый живёт<br> в своём <em>ритме.</em></h2><div class="chapter-detail">
          <p>Предложите несколько вариантов и отправьте одну ссылку. Друзья отметят, когда могут прийти.</p>
-         <div class="chapter-note">Не нужно открывать свой личный календарь.</div><button type="button" class="pulse-send" data-pulse-send>Пустить импульс ${icon('arrow',12)}</button></div>
+         <div class="chapter-note">Не нужно открывать свой личный календарь.</div></div>
        </div>
      </section>
      <section class="pulse-chapter" data-chapter="2">
@@ -168,7 +168,7 @@ function home(){
          <h2>Наконец-то<br> все свободны<span class="accent-period">.</span></h2><div class="chapter-detail">
          <div class="chapter-time"><span>19:30</span><small>ПЯТНИЦА / ВСТРЕЧА<br>4 ИЗ 4 СВОБОДНЫ</small></div>
          <p>Ритм сравнит ответы и покажет лучшее окно. Вы выбираете то время, которое подходит всем.</p>
-         <div class="chapter-actions">${action('Открыть пример встречи '+icon('arrow',15),'demo','quiet')}</div><button type="button" class="pulse-send" data-pulse-send>Пустить импульс ${icon('arrow',12)}</button></div>
+         <div class="chapter-actions">${action('Открыть пример встречи '+icon('arrow',15),'demo','quiet')}</div></div>
        </div>
      </section>
      <section class="pulse-chapter align-right chapter-last" data-chapter="3">
@@ -176,7 +176,7 @@ function home(){
 
          <h2>Встречайтесь<br> <em>чаще.</em></h2><div class="chapter-detail">
          <p>Сохраните свою компанию. В следующий раз Ритм предложит знакомые интервалы, а друзья просто подтвердят время.</p>
-         <div class="chapter-actions">${btn('Создать встречу '+icon('arrow',18),'#create','primary')}${btn('Мои компании','#groups','quiet')}</div><button type="button" class="pulse-send" data-pulse-send>Пустить импульс ${icon('arrow',12)}</button></div>
+         <div class="chapter-actions">${btn('Создать встречу '+icon('arrow',18),'#create','primary')}${btn('Мои компании','#groups','quiet')}</div></div>
        </div>
      </section>
    </div>
