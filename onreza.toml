@@ -1,0 +1,10 @@
+[build]
+command = "npm --prefix backend run build && node onreza-build.mjs"
+install_command = "npm ci --include=dev --prefix backend"
+output_directory = "onreza-out"
+
+[deploy]
+compute = "process"
+runtime = "node"
+entry = "server/entry.mjs"
+args = []
