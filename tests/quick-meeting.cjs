@@ -67,8 +67,13 @@ process.exitCode=1; // An unexpected browser exit must not count as a pass.
  await c('Page.navigate',{url:results});
  await until("document.querySelector('.quick-progress')?.innerText.includes('1 из 2')");
  await until("document.querySelector('[data-workspace-boss]')?.dataset.avatarLoaded==='1'",40000);
- await click('.meeting-talk summary');
- await until("document.querySelector('.talk-log')?.innerText.includes('Я буду!')");
+ await until("document.querySelector('.meeting-talk .talk-unread')?.textContent==='1'");
+ await ev("location.hash='#meetings'");
+ await until("document.querySelector('.meeting-row .talk-unread')?.textContent==='1' && document.querySelector('.mobile-nav .talk-unread')?.textContent==='1'");
+ await snap('meeting-unread');
+ await click('.meeting-row .talk-unread');
+ await until("document.querySelector('.meeting-talk[open] .talk-log')?.innerText.includes('Я буду!')");
+ await until("!document.querySelector('.talk-unread')");
  await ev("document.querySelector('.meeting-talk textarea').value='Черновик'");
  await snap('quick-voted');
  // A second browser responds while the organizer keeps the results open.
@@ -78,6 +83,18 @@ process.exitCode=1; // An unexpected browser exit must not count as a pass.
  const claimed=await (await fetch(base+'/api/v1/share/claim',{headers:{...headers,'Content-Type':'application/json'},method:'POST',body:JSON.stringify({participantId:friend.id})})).json();
  const guest={Authorization:'Guest '+claimed.guestToken};
  const ballot=await (await fetch(base+'/api/v1/guest',{headers:guest})).json();
+ await ev("document.querySelector('.meeting-talk').open=false;window.scrollTo({top:document.body.scrollHeight,behavior:'instant'})");
+ const sent=await fetch(base+'/api/v1/meetings/'+new URL(results).hash.split('/')[1]+'/chat',{headers:{...guest,'Content-Type':'application/json'},method:'POST',body:JSON.stringify({body:'Встречаемся здесь?'})});
+ assert(sent.ok);
+ await until("document.querySelector('.ritm-notice')?.dataset.event==='meeting.message'");
+ console.log('meeting message',await ev("JSON.stringify(document.querySelector('.ritm-notice')?.dataset)"));
+ await until("document.querySelector('.ritm-notice[data-event=\"meeting.message\"]')?.dataset.hookMode==='webgl'",40000);
+ await until("document.querySelector('.ritm-notice')?.dataset.hookCracked==='true'");
+ assert.equal(await ev("document.querySelector('.hook-notice-canvas')?.dataset.origin"),'overlay-actor');
+ await snap('meeting-hook');
+ await click('.ritm-notice .notice-action');
+ await until("document.querySelector('.meeting-talk[open] .talk-log')?.innerText.includes('Встречаемся здесь?')");
+ await until("!document.querySelector('.talk-unread')");
  const saved=await fetch(base+'/api/v1/guest/vote',{headers:{...guest,'Content-Type':'application/json'},method:'PUT',body:JSON.stringify({choices:[ballot.slots[0].id]})});
  assert(saved.ok);
  await until("document.querySelector('[data-workspace-boss]')?.dataset.avatarLoaded==='2' && document.querySelector('.result-highlight').innerText.includes('Нашлось время для всех!')",40000);

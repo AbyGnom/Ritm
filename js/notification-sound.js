@@ -13,7 +13,7 @@
   warning:[{at:0,f:360,end:330,d:.13,g:.045},{at:.17,f:360,end:330,d:.17,g:.043}],
   error:[{at:0,f:300,end:245,d:.18,g:.050},{at:.12,f:220,end:170,d:.21,g:.036}]
  };
- function typeOf(detail){return detail?.type==='chat.announcement'?'announcement':detail?.type==='chat.message'?'message':Object.hasOwn(cues,detail?.tone)?detail.tone:'neutral'}
+ function typeOf(detail){return detail?.type==='chat.announcement'?'announcement':['chat.message','meeting.message'].includes(detail?.type)?'message':Object.hasOwn(cues,detail?.tone)?detail.tone:'neutral'}
  function schedule(ctx,destination,kind,at=ctx.currentTime){
   const cue=cues[kind]||cues.neutral,oscillators=[];
   for(const p of cue){

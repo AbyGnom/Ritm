@@ -1,19 +1,27 @@
 // The same meeting panel survives workspace refreshes, including unsent text.
 (function(){
  'use strict';
+ const tracking=document.querySelector('meta[name="ritm-meeting-chat"]')?.content==='2';
  let current=null;
- function mount(id,token,account){
+ function mount(id,token,account,title){
   const main=document.querySelector('#main');
   if(!id||!main){current=null;return}
   const focus=current?.focused;
-  if(!current||current.id!==id||current.token!==token||current.account!==account)current=create(id,token,account);
+  if(!current||current.id!==id||current.token!==token||current.account!==account)current=create(id,token,account,title);
   const guest=main.querySelector('.server-guest');
   if(guest)guest.insertBefore(current.panel,guest.querySelector(':scope > .guest-next'));
   else main.querySelector('.page-intro')?.after(current.panel);
   if(focus===current.input)current.input.focus({preventScroll:true});
+  if(location.hash==='#results/'+id+'/chat'&&current.hash!==location.hash){
+   current.panel.open=true;
+   const panel=current.panel;
+   requestAnimationFrame(()=>panel.scrollIntoView({block:'center',behavior:'instant'}));
+  }
+  current.hash=location.hash;
   if(current.panel.open)current.refresh();
+  if(token)current.checkGuest();
  }
- function create(id,token,account){
+ function create(id,token,account,title){
   const panel=document.createElement('details');
   panel.className='meeting-talk';
   panel.innerHTML='<summary>Чат встречи <span class="small">Только участники</span></summary>'+
@@ -24,7 +32,48 @@
    '<button class="btn primary" type="submit">Отправить</button></form><div role="status" class="error"></div></div>';
   const input=panel.querySelector('textarea'),form=input.form,send=form.querySelector('button'),
    earlier=panel.querySelector('.earlier'),log=panel.querySelector('.talk-log'),status=panel.querySelector('[role=status]');
-  const session={id,token,account,panel,input,refresh};
+  const session={id,token,account,panel,input,refresh,markSeen,checkGuest};
+  let acknowledged=0,saving=false,checking=false,guestLatest=null;
+  function visible(){
+   if(document.hidden||!panel.open||!panel.isConnected||!log.lastElementChild)return false;
+   const rect=log.lastElementChild.getBoundingClientRect();
+   const bottom=document.querySelector('.mobile-nav')?.getBoundingClientRect();
+   return rect.bottom>60&&rect.bottom<=(bottom?.height?bottom.top:innerHeight)+1&&log.scrollHeight-log.scrollTop-log.clientHeight<5;
+  }
+  async function markSeen(){
+   if(!tracking||session!==current||saving||last<=acknowledged||!visible())return;
+   const through=last;saving=true;
+   try{
+    await window.RitmBackend.readMeetingChat(id,token,through);
+    acknowledged=through;
+    if(session===current){
+     if(token)checkGuest();
+     else document.dispatchEvent(new Event('ritm:meeting-read'));
+    }
+   }catch{/* Retry on next refresh while the end of the chat is visible. */}
+   finally{saving=false}
+  }
+  async function checkGuest(){
+   if(!tracking||!token||checking||document.hidden||current!==session)return;
+   checking=true;
+   try{
+    const data=await window.RitmBackend.chatSummary(id,token);
+    if(session!==current)return;
+    const latest=data.last?.id||0;
+    if(guestLatest!==null&&latest>guestLatest&&latest>acknowledged&&!visible()){
+     window.RitmNotifications.notify('meeting.message',{...data.last,meeting:title,eventId:'guest-chat-'+id+'-'+latest});
+    }
+    guestLatest=Math.max(guestLatest||0,latest);
+    const summary=panel.querySelector('summary');
+    let badge=summary.querySelector('.talk-unread');
+    if(!data.count||latest<=acknowledged){badge?.remove();return}
+    if(!badge){badge=document.createElement('span');badge.className='talk-unread';summary.append(badge)}
+    badge.textContent=data.count;badge.title='Непрочитанных сообщений: '+data.count;
+   }catch{/* Guest access is also checked by the invitation view. */}
+   finally{checking=false}
+  }
+  session.visible=visible;
+  log.addEventListener('scroll',markSeen,{passive:true});
   let loading=false,first=0,last=0;
   input.onfocus=()=>session.focused=input;
   input.onblur=()=>{if(panel.isConnected)session.focused=null};
@@ -60,6 +109,7 @@
      log.append(...fresh.map(row));last=fresh.at(-1)?.id||last;
      if(atEnd||posting)log.scrollTop=log.scrollHeight;
     }
+    requestAnimationFrame(markSeen);
    }catch(error){
     if([401,403,404].includes(error.status)){log.replaceChildren();first=last=0;earlier.hidden=true}
     status.textContent=error.message||'Не удалось загрузить чат';
@@ -73,6 +123,19 @@
   };
   return session;
  }
- setInterval(()=>{if(!document.hidden&&current?.panel.open)current.refresh()},3500);
- window.RitmMeetingChat={mount};
+ document.addEventListener('click',e=>{
+  const link=e.target.closest('a[href]');
+  if(!current||!link||link.hash!=='#results/'+current.id+'/chat'||location.hash!==link.hash)return;
+  e.preventDefault();
+  current.panel.open=true;
+  current.panel.scrollIntoView({block:'center',behavior:'instant'});
+ });
+ window.addEventListener('scroll',()=>current?.markSeen(),{passive:true});
+ document.addEventListener('visibilitychange',()=>current?.markSeen());
+ setInterval(()=>{
+  if(!current||document.hidden)return;
+  if(current.panel.open)current.refresh();
+  if(current.token)current.checkGuest();
+ },3500);
+ window.RitmMeetingChat={mount,reading:id=>current?.id===id&&current.visible()};
 })();

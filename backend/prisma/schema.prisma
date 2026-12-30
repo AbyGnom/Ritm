@@ -146,6 +146,7 @@ model MeetingMessage {
 }
 
 model MeetingParticipant {
+  chatReadThrough Int             @default(0)
   messages MeetingMessage[]
   id              String          @id @default(uuid()) @db.Uuid
   meetingId       String          @db.Uuid

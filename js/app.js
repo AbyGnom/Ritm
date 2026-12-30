@@ -71,6 +71,32 @@ function pulseNavigation(){
  return '<nav class="pulse-rail" aria-label="Слайды главной">'+names.map((name,i)=>'<button type="button" data-pulse-go="'+i+'" aria-label="Слайд '+(i+1)+': '+name+'" title="'+name+'" aria-current="'+(i===0)+'"><span></span><small>0'+(i+1)+'</small></button>').join('')+'</nav>';
 }
 function noticeButton(){return '<a class="icon-btn notice-inbox-button" href="#notifications" aria-label="Уведомления'+(noticeInbox.unread?', непрочитанных '+noticeInbox.unread:'')+'" title="Уведомления">'+icon('bell',20)+'<span class="notice-number" '+(noticeInbox.unread?'':'hidden')+'>'+Math.min(99,noticeInbox.unread)+(noticeInbox.unread>99?'+':'')+'</span></a>'}
+ function paintMeetingCounts(){
+  if(!account)return;
+  const counts=new Map(state.meetings.map(m=>[m.id,m.chatUnread||0]));
+  const total=state.meetings.reduce((n,m)=>n+(m.chatUnread||0),0);
+  function paint(node,count,href){
+   if(!node)return;
+   let badge=node.querySelector('.talk-unread');
+   if(!count){badge?.remove();return}
+   if(!badge){
+    badge=document.createElement(href?'a':'span');badge.className='talk-unread';
+    if(href)badge.href=href;
+    node.append(badge);
+   }
+   badge.textContent=count>99?'99+':String(count);
+   badge.title='Непрочитанных сообщений: '+count;
+   badge.setAttribute('aria-label',badge.title);
+  }
+  for(const node of document.querySelectorAll('nav a[href="#meetings"]'))paint(node,total);
+  for(const row of document.querySelectorAll('[data-chat-meeting]')){
+   const id=row.dataset.chatMeeting;
+   paint(row.querySelector('.status-line'),counts.get(id),'#results/'+id+'/chat');
+  }
+  const id=route().arg;
+  if(route().view==='results')paint(document.querySelector('.meeting-talk summary'),counts.get(id));
+  window.RitmMotion?.syncNav();
+ }
  function layout(content,view,guest=false){
  const nav=[['home','Главная','home'],['meetings','Мои встречи','calendar'],['groups','Компании','people']];
  const active=view==='create'||view==='results'||view==='response'?'meetings':view==='group'?'groups':view;
@@ -155,7 +181,7 @@ function exampleMeeting(){
 function meetingRow(m,share=false){
  const expired=M.expired(m);
  const r=m.memberOnly?m.aggregate:M.rank(m),s=m.confirmed?m.slots.find(x=>x.id===m.confirmed.slotId):null;
- return '<article class="meeting-row"><div><div class="status-line">'+badge(m.confirmed?'Подтверждена':expired?'Время прошло':r.complete?'Все ответили':'Ждём ответы',expired?'neutral':m.confirmed||r.complete?'mint':'yellow')+(m.example?badge('Пример','lav'):'')+'</div><h3>'+esc(m.title)+'</h3><p>'+esc(m.group||'Разовая встреча')+' · '+(s?esc(dateLabel(s.date)+' · '+time(s)):r.answered+' из '+r.total+' ответили')+'</p><div class="meter" aria-label="Ответили '+r.answered+' из '+r.total+'"><span style="width:'+Math.round(r.answered/r.total*100)+'%"></span></div></div>'+(share?'<div class="company-meeting-actions">'+btn(m.confirmed?'Посмотреть':'Открыть','#results/'+m.id,'sm')+'<button type="button" class="btn sm" data-chat-share="'+esc(m.id)+'" aria-label="'+(m.confirmed?'Опубликовать итог':'Отправить голосование')+' в чат: '+esc(m.title)+'">В чат</button></div>':'<div class="meeting-row-actions">'+btn(m.confirmed?'Посмотреть':'Открыть','#results/'+m.id,'sm')+(!m.memberOnly?btn('Повторить','#create/repeat-'+m.id,'sm')+action('Удалить','delete','sm meeting-row-delete','data-id="'+esc(m.id)+'" aria-label="Удалить встречу '+esc(m.title)+'"'):'')+'</div>')+'</article>'
+ return '<article class="meeting-row" data-chat-meeting="'+esc(m.id)+'"><div><div class="status-line">'+badge(m.confirmed?'Подтверждена':expired?'Время прошло':r.complete?'Все ответили':'Ждём ответы',expired?'neutral':m.confirmed||r.complete?'mint':'yellow')+(m.example?badge('Пример','lav'):'')+'</div><h3>'+esc(m.title)+'</h3><p>'+esc(m.group||'Разовая встреча')+' · '+(s?esc(dateLabel(s.date)+' · '+time(s)):r.answered+' из '+r.total+' ответили')+'</p><div class="meter" aria-label="Ответили '+r.answered+' из '+r.total+'"><span style="width:'+Math.round(r.answered/r.total*100)+'%"></span></div></div>'+(share?'<div class="company-meeting-actions">'+btn(m.confirmed?'Посмотреть':'Открыть','#results/'+m.id,'sm')+'<button type="button" class="btn sm" data-chat-share="'+esc(m.id)+'" aria-label="'+(m.confirmed?'Опубликовать итог':'Отправить голосование')+' в чат: '+esc(m.title)+'">В чат</button></div>':'<div class="meeting-row-actions">'+btn(m.confirmed?'Посмотреть':'Открыть','#results/'+m.id,'sm')+(!m.memberOnly?btn('Повторить','#create/repeat-'+m.id,'sm')+action('Удалить','delete','sm meeting-row-delete','data-id="'+esc(m.id)+'" aria-label="Удалить встречу '+esc(m.title)+'"'):'')+'</div>')+'</article>'
 }
 function meetings(){
  const active=[],past=[],done=[];
@@ -454,7 +480,7 @@ function accountView(){
    const observed=mergeNotices(next.items,next.important||[]);
    if(first)noticeSeen=new Set(observed.map(n=>n.id));
    else if(toastNew){
-    const fresh=observed.filter(n=>!n.read&&!noticeSeen.has(n.id)&&!((n.kind==='chat.message'||n.kind==='chat.poll')&&n.payload?.href==='#'+route().hash));
+    const fresh=observed.filter(n=>!n.read&&!noticeSeen.has(n.id)&&!(n.kind==='meeting.message'&&window.RitmMeetingChat.reading(n.payload?.meetingId))&&!((n.kind==='chat.message'||n.kind==='chat.poll')&&n.payload?.href==='#'+route().hash));
     // Announcements matter even when the recipient is already in that chat.
     // Prioritize them over ordinary message toasts in a burst.
     const announcements=fresh.filter(n=>n.kind==='chat.announcement'),other=fresh.filter(n=>n.kind!=='chat.announcement');
@@ -562,7 +588,8 @@ async function loadWorkspace({notifyChanges=false,repaint=false}={}){
   const next=await B.workspace();if(seq!==workspaceSeq||account?.id!==who)return;
   if(repaint&&window.RitmChat?.pending)return;
   if(next.accountId!==who){clearServerSession();account=(await B.me()).user;state=M.empty();workspaceLoaded=false;if(account)await loadWorkspace();render();return}
-  const before=state,changed=JSON.stringify(before)!==JSON.stringify(next);state=next;workspaceLoaded=true;serverFailure='';
+  const before=state,withoutCounts=(key,value)=>key==='chatUnread'?undefined:value;
+  const changed=JSON.stringify(before,withoutCounts)!==JSON.stringify(next,withoutCounts);state=next;paintMeetingCounts();workspaceLoaded=true;serverFailure='';
   if(changed&&repaint&&!['create','host-vote','guest','join','account','home','company-join','notifications'].includes(route().view)){
    const selection=route(),m=selection.view==='results'?getMeeting(selection.arg):null,form=document.querySelector('#member-vote-form');
    if(m?.memberOnly&&m.myParticipantId&&m.canVote!==false&&!m.confirmed&&form){const panel=document.querySelector('#guest-results');if(panel)panel.outerHTML=guestResults({...m,results:m.aggregate})}
@@ -605,7 +632,8 @@ function render(){
   const meeting=token&&guestRouteToken===token&&!guestError&&!guestLoading&&!guestData?.kind?guestData:
     displayView==='results'?getMeeting(r.arg):null;
   const allowed=meeting&&(!meeting.memberOnly||meeting.myParticipantId&&(!meeting.identityRequired||account?.verifiedPlatforms?.length));
-  window.RitmMeetingChat.mount(allowed?meeting.id:null,token,account?.id);
+  window.RitmMeetingChat.mount(allowed?meeting.id:null,token,account?.id,meeting?.title);
+  paintMeetingCounts();
  }
  document.body.dataset.view=displayView;window.RitmMotion?.syncNav();document.dispatchEvent(new CustomEvent('ritm:render'));const chatGroup=r.view==='group'?getGroup(r.arg):null;window.RitmChat?.mount(chatGroup,chatGroup?chatGroup.meetingIds.map(getMeeting).filter(Boolean).reverse():[]);
  document.title='Ритм · '+({home:'Встречайтесь чаще',example:'Пример встречи',meetings:'Мои встречи',groups:'Компании',create:'Новая встреча',results:'Результаты',invite:'Приглашение',guest:'Голосование',join:'Приглашение',receipt:'Ответ сохранён',group:'Компания',response:'Ответ друга','host-vote':'Мой голос','chat-vote':'Голосование компании','notifications':'Уведомления','company-join':'Приглашение в компанию','account':'Аккаунт'}[r.view]||'Встречи');
@@ -837,6 +865,11 @@ app.addEventListener('change',e=>{
  const group=getGroup(e.target.value);
  draft.groupId=group?.id||null;draft.group=group?.name||'';
  document.querySelector('#guests').value=group?group.guests.join(', '):draft.looseGuests||'';
+});
+document.addEventListener('ritm:meeting-read',()=>{
+ if(account&&!guestViews.has(route().view)){
+  loadWorkspace({repaint:true});loadNotices({toastNew:true});
+ }
 });
 window.addEventListener('hashchange',animateRoute);
 document.addEventListener('ritm:motion',()=>{

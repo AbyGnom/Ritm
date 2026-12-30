@@ -177,7 +177,7 @@ async function entrance({element,detail,getRect,playDefault,signal,onSettled}){
   if(stage?.lost){stage.dispose();stage=null}
   stage ||= makeStage(true);
  }catch(e){failed=true;return fallback('Не удалось создать WebGL2-сцену. Проверьте аппаратное ускорение.')}
- const s=stage,w=window.innerWidth,h=window.innerHeight;
+ const w=window.innerWidth,h=window.innerHeight;
  let homeRig=null;
  // Wait for the destination scene after a mutation and route change.
  const waitUntil=performance.now()+(preview?2400:650);
@@ -188,7 +188,15 @@ async function entrance({element,detail,getRect,playDefault,signal,onSettled}){
   await new Promise(r=>setTimeout(r,35));
  }
  if(signal.aborted||window.RitmMotion?.enabled()===false){homeRig?.end();releaseLater();element.style.visibility='';return}
- if(!homeRig){releaseLater();return fallback('Босс ещё не готов или вне экрана. Повторите тест.')}
+ // The meeting may be scrolled below the hero, or have no visible
+ // character on a narrow guest screen. Use the overlay rig in that case.
+ if(!homeRig&&detail.type==='meeting.message'){
+  if(!stage.model){
+   stage.dispose();stage=null;
+   try{stage=makeStage(false)}catch{return fallback('Не удалось показать Босса.')}
+  }
+ }else if(!homeRig){releaseLater();return fallback('Босс ещё не готов или вне экрана. Повторите тест.')}
+ const s=stage;
  try{
  rect=getRect();const layout=poseAt(s,0,w,h,rect,homeRig);
  if(layout.bodySize<(homeRig?55:105)||h<rect.bottom+125){homeRig?.end();releaseLater();return fallback('Мало места для 3D-сцены. Увеличьте высоту окна.')}
@@ -249,7 +257,7 @@ async function entrance({element,detail,getRect,playDefault,signal,onSettled}){
   raf=requestAnimationFrame(tick);
  });
  }catch(error){
-  s.canvas.remove();homeRig.end();releaseLater();delete document.documentElement.dataset.hookNotice;
+  s.canvas.remove();homeRig?.end();releaseLater();delete document.documentElement.dataset.hookNotice;
   element.style.transform='';console.warn('Hook setup failed',error);
   return fallback('Не удалось запустить хук.')
  }

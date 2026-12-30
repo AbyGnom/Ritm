@@ -68,7 +68,7 @@ async function bootstrap(){
  if(beta)server.get('/robots.txt',(_req,res)=>res.type('text/plain').send('User-agent: *\nDisallow: /\n'));
  server.get('/logo.svg',(_req,res)=>res.sendFile(resolve(root,'logo.svg')));
  server.get(['/', '/index.html'],(_req,res)=>{
-    const html=readFileSync(resolve(root,'index.html'),'utf8').replace('</head>','<meta name="ritm-backend" content="/api/v1"><meta name="ritm-meeting-chat" content="1">\n'+(beta?'<meta name="ritm-beta" content="closed">\n':'')+'</head>');
+    const html=readFileSync(resolve(root,'index.html'),'utf8').replace('</head>','<meta name="ritm-backend" content="/api/v1"><meta name="ritm-meeting-chat" content="2">\n'+(beta?'<meta name="ritm-beta" content="closed">\n':'')+'</head>');
     res.setHeader('Cache-Control','no-store');res.type('html').send(html);
  });
  const listenHost=process.env.HOST||'127.0.0.1',port=Number(process.env.PORT||3100);

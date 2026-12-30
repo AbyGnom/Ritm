@@ -27,6 +27,11 @@ assert.deepEqual([describe('error').tone,describe('error').icon],['error','alert
 assert.equal(describe('meeting.access-approved').tone,'success');
 assert.equal(describe('meeting.access-request').tone,'neutral');
 assert.equal(describe('chat.message').tone,'neutral');
+const message=describe('meeting.message',{meeting:'Кино',person:'Катя',body:'Иду!',href:'#results/meeting-1/chat'});
+assert.equal(message.href,'#results/meeting-1/chat');
+assert.equal(message.body,'Катя: Иду!');
+assert.equal(message.meta,'Кино');
+assert(!describe('meeting.message',{href:'#results/meeting-1/chat/other'}).href);
 assert.equal(describe('chat.announcement').tone,'neutral');
 assert.equal(describe('meeting.deleted').tone,'success');
 console.log('PASS notifications: distinct success, neutral, warning and error semantics');

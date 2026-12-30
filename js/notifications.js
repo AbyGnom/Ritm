@@ -8,6 +8,7 @@
   'vote.received':p=>({tone:'success',icon:'vote',title:p.updated?'Ответ обновлён':'Новый ответ',body:[clean(p.person,60),clean(p.meeting,100)].filter(Boolean).join(' · '),meta:p.answered===p.total?'Все участники ответили':p.answered+' из '+p.total+' ответили',action:p.href?'К встрече':null,href:p.href,duration:5600,progress:[p.answered,p.total]}),
   'vote.saved':p=>({tone:'success',icon:'check',title:p.updated?'Ответ обновлён':'Ответ сохранён',body:clean(p.meeting),meta:p.local?'Ответ учтён в результатах встречи':'Передайте ссылку с ответом организатору'}),
   'meeting.confirmed':p=>({tone:'success',icon:'calendar-check',title:'Встреча подтверждена',body:clean(p.meeting),meta:clean(p.when),action:p.href?'К встрече':null,href:p.href}),
+  'meeting.message':p=>({tone:'neutral',icon:'info',title:'Сообщение во встрече',body:[clean(p.person,40),clean(p.body,110)].filter(Boolean).join(': '),meta:clean(p.meeting,100),action:'В чат встречи',href:p.href}),
   'chat.message':p=>({tone:'neutral',icon:'info',title:'Сообщение в компании',body:[clean(p.person,40),clean(p.body,110)].filter(Boolean).join(': '),meta:clean(p.company,60),action:'В чат',href:p.href}),
   'chat.announcement':p=>({tone:'neutral',icon:'announce',title:'Новый анонс',body:clean(p.body,140),meta:clean(p.company,60),action:'В чат',href:p.href}),
   'chat.poll':p=>({tone:'neutral',icon:'vote',title:'Голосование в чате',body:clean(p.body,140),meta:clean(p.company,60),action:'В чат',href:p.href}),
@@ -28,7 +29,7 @@
   const event=(TYPES[type]||TYPES.info)(payload);
   event.type=type;
   // Only app-local hash destinations are accepted; text is always assigned via textContent.
-  if(typeof event.href!=='string'||!/^#(?:results|meetings|groups|group)(?:\/[a-zA-Z0-9-]{1,80})?$/.test(event.href)){delete event.href;delete event.action}
+  if(typeof event.href!=='string'||!/^#(?:(?:results|meetings|groups|group)(?:\/[a-zA-Z0-9-]{1,80})?|results\/[a-zA-Z0-9-]{1,80}\/chat)$/.test(event.href)){delete event.href;delete event.action}
   return event;
  }
  function changedVotes(before,after){

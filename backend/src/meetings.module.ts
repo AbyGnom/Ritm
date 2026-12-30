@@ -127,7 +127,18 @@ export class MeetingsService {
    const companies=await tx.company.findMany({where:{OR:[{ownerId:user.id},{members:{some:{userId:user.id}}}]},include:{members:{include:{user:{select:{bio:true,platforms:true,avatarId:true,identities:{where:{verifiedAt:{not:null}},select:{provider:true}}}}},orderBy:[{createdAt:'asc'},{id:'asc'}]}},orderBy:{createdAt:'desc'}});
    const records=await tx.meeting.findMany({where:{deletedAt:null,OR:[{ownerId:user.id},{companyId:{in:companies.map(g=>g.id)}},{companyId:null,participants:{some:{userId:user.id}}}]},include:listInclude,orderBy:{createdAt:'desc'}});
    const own=records.filter(m=>m.ownerId===user.id).map(m=>this.ownerView(m));
-   const meetings=await Promise.all(records.map(m=>m.ownerId===user.id?this.ownerView(m):this.memberView(m,user,tx)));
+   const counts=await tx.$queryRaw<{meetingId:string,count:number}[]>`
+     SELECT p."meetingId", COUNT(*)::int AS count
+     FROM "MeetingParticipant" p JOIN "MeetingMessage" msg ON msg."meetingId"=p."meetingId"
+     WHERE p."userId"=${user.id}::uuid AND msg.id>p."chatReadThrough" AND msg."participantId"<>p.id
+     GROUP BY p."meetingId"`;
+   const unread=new Map(counts.map(row=>[row.meetingId,row.count]));
+   const meetings=await Promise.all(records.map(async m=>{
+     const owner=m.ownerId===user.id;
+     const view=owner?this.ownerView(m):await this.memberView(m,user,tx);
+     const allowed=owner||(!m.identityRequired||user.verifiedPlatforms.length>0);
+     return {...view,chatUnread:allowed?unread.get(m.id)||0:0};
+   }));
    const groups=companies.map(g=>{
     const groupMeetings=meetings.filter(m=>m.groupId===g.id),latest=groupMeetings.find(m=>m.confirmed)||groupMeetings[0],isOwner=g.ownerId===user.id;
     const preferences:Record<string,string[]>={};
@@ -464,12 +475,13 @@ export class MeetingsService {
    }
    const {meeting,participant}=await this.guestMeeting(this.db,id);if(meeting.identityRequired)return {kind:'protected',title:meeting.title,botInvite:null};return this.guestView(meeting,participant);
  }
- async meetingChat(user:Account|null,token:string|undefined,id:string,before?:unknown,input?:unknown,send=false){
+ async meetingChat(user:Account|null,token:string|undefined,id:string,before?:unknown,input?:unknown,send=false,read=false,summary=false){
+   const ack=read?parse(z.object({through:z.number().int().positive().max(2147483647)}),input):null;
    const cursor=before===undefined?undefined:parse(z.coerce.number().int().positive().max(2147483647),before);
    const message=send?parse(z.object({body:z.string().trim().min(1).max(2000)}),input):null;
    return this.db.$transaction(async tx=>{
-     if(message)await this.lock(tx,id);
-     const meeting=await tx.meeting.findFirst({where:{id,deletedAt:null},select:{ownerId:true,companyId:true,identityRequired:true}});
+     if(message||ack)await this.lock(tx,id);
+     const meeting=await tx.meeting.findFirst({where:{id,deletedAt:null},select:{ownerId:true,companyId:true,identityRequired:true,title:true}});
      if(!meeting)throw noMeeting();
      let participantId:string;
      if(user){
@@ -484,8 +496,28 @@ export class MeetingsService {
        if(invite.participant.meetingId!==id||meeting.identityRequired)throw noInvite();
        participantId=invite.participantId;
      }
+     if(summary){
+       const reader=await tx.meetingParticipant.findUniqueOrThrow({where:{id:participantId},select:{chatReadThrough:true}});
+       const where={meetingId:id,participantId:{not:participantId},id:{gt:reader.chatReadThrough}};
+       const last=await tx.meetingMessage.findFirst({where,orderBy:{id:'desc'},select:{id:true,body:true,participant:{select:{name:true}}}});
+       return {count:last?await tx.meetingMessage.count({where}):0,last:last&&{id:last.id,person:last.participant.name,body:last.body.slice(0,110)}};
+     }
      if(message){
-       await tx.meetingMessage.create({data:{meetingId:id,participantId,body:message.body}});
+       const saved=await tx.meetingMessage.create({data:{meetingId:id,participantId,body:message.body},include:{participant:{select:{name:true}}}});
+       const recipients=await tx.meetingParticipant.findMany({where:{meetingId:id,userId:{not:null},
+         ...(meeting.companyId?{OR:[{role:ParticipantRole.HOST},{companyMember:{userId:{not:null}}}]}:{})},select:{userId:true}});
+       const targets=recipients.map(p=>p.userId).filter((uid):uid is string=>!!uid&&uid!==user?.id);
+       const allowed=meeting.identityRequired?await Promise.all(targets.map(async uid=>
+         uid===meeting.ownerId||await hasVerifiedIdentity(tx,uid)?uid:null)):targets;
+       await publishNotices(tx,allowed,'meeting.message',{meeting:meeting.title,person:saved.participant.name,
+         body:message.body.slice(0,110),meetingId:id,messageId:saved.id,href:'#results/'+id+'/chat'});
+     }
+     if(ack){
+       if(!await tx.meetingMessage.findFirst({where:{meetingId:id,id:ack.through}}))throw noMeeting();
+       await tx.meetingParticipant.updateMany({where:{id:participantId,chatReadThrough:{lt:ack.through}},data:{chatReadThrough:ack.through}});
+       if(user)await tx.notification.updateMany({where:{recipientId:user.id,kind:'meeting.message',readAt:null,
+         AND:[{payload:{path:['meetingId'],equals:id}},{payload:{path:['messageId'],lte:ack.through}}]},data:{readAt:new Date()}});
+       return {ok:true};
      }
      const rows=await tx.meetingMessage.findMany({
        where:{meetingId:id,...(cursor?{id:{lt:cursor}}:{})},orderBy:{id:'desc'},take:51,
@@ -511,8 +543,11 @@ export class MeetingsController{
  constructor(private readonly service:MeetingsService,private readonly auth:AuthService){}
  @Post('mini/invite') async miniInvite(@Req() req:Request,@Body() raw:unknown){requireMini();const input=parse(z.object({code:z.string().max(64)}),raw);return this.service.botInvitation(await this.auth.require(req),input.code)}
  @Post('mini/request') async miniRequest(@Req() req:Request,@Body() raw:unknown){requireMini();const input=parse(z.object({code:z.string().max(64),participantId:uuid}),raw);return this.service.botRequest(await this.auth.require(req),input.code,input.participantId)}
+ @Put('meetings/:id/chat/read') async readChat(@Req() req:Request,@Param('id') id:string,@Body() body:unknown){
+   return this.service.meetingChat(await this.auth.current(req),guestToken(req),parse(uuid,id),undefined,body,false,true);
+ }
  @Get('meetings/:id/chat') async chat(@Req() req:Request,@Param('id') id:string){
-   return this.service.meetingChat(await this.auth.current(req),guestToken(req),parse(uuid,id),req.query.before);
+   return this.service.meetingChat(await this.auth.current(req),guestToken(req),parse(uuid,id),req.query.before,undefined,false,false,req.query.summary==='1');
  }
  @Post('meetings/:id/chat') async sendChat(@Req() req:Request,@Param('id') id:string,@Body() body:unknown){
    return this.service.meetingChat(await this.auth.current(req),guestToken(req),parse(uuid,id),undefined,body,true);

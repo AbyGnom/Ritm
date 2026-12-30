@@ -218,3 +218,13 @@ body[data-view=results] .camp-member-label {margin-top:-14px}
  .meeting-talk summary span {margin:4px 0 0 12px}
  .talk-content {padding:0 12px 12px}
 }
+
+.talk-unread {
+ display:inline-flex;align-items:center;justify-content:center;min-width:21px;height:21px;
+ padding:0 6px;border-radius:20px;background:var(--accent);color:var(--bg);
+ font-size:12px;font-weight:750;line-height:1;text-decoration:none;font-variant-numeric:tabular-nums
+}
+.nav .talk-unread,.meeting-talk summary .talk-unread {margin-left:6px;vertical-align:middle}
+.mobile-nav a[href="#meetings"] {position:relative}
+.mobile-nav .talk-unread {position:absolute;top:3px;left:calc(50% + 10px)}
+.status-line a.talk-unread {min-width:26px;height:26px}
