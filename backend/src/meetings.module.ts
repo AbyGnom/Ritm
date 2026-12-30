@@ -464,6 +464,39 @@ export class MeetingsService {
    }
    const {meeting,participant}=await this.guestMeeting(this.db,id);if(meeting.identityRequired)return {kind:'protected',title:meeting.title,botInvite:null};return this.guestView(meeting,participant);
  }
+ async meetingChat(user:Account|null,token:string|undefined,id:string,before?:unknown,input?:unknown,send=false){
+   const cursor=before===undefined?undefined:parse(z.coerce.number().int().positive().max(2147483647),before);
+   const message=send?parse(z.object({body:z.string().trim().min(1).max(2000)}),input):null;
+   return this.db.$transaction(async tx=>{
+     if(message)await this.lock(tx,id);
+     const meeting=await tx.meeting.findFirst({where:{id,deletedAt:null},select:{ownerId:true,companyId:true,identityRequired:true}});
+     if(!meeting)throw noMeeting();
+     let participantId:string;
+     if(user){
+       const owner=meeting.ownerId===user.id;
+       const person=await tx.meetingParticipant.findFirst({where:{meetingId:id,userId:user.id,
+         ...(!owner&&meeting.companyId?{companyMember:{userId:user.id,companyId:meeting.companyId}}:{})}});
+       if(!person)throw noMeeting();
+       if(!owner&&meeting.identityRequired&&!await hasVerifiedIdentity(tx,user.id))throw requiresIdentity();
+       participantId=person.id;
+     }else{
+       const invite=await this.guestInvite(tx,inviteId(token));
+       if(invite.participant.meetingId!==id||meeting.identityRequired)throw noInvite();
+       participantId=invite.participantId;
+     }
+     if(message){
+       await tx.meetingMessage.create({data:{meetingId:id,participantId,body:message.body}});
+     }
+     const rows=await tx.meetingMessage.findMany({
+       where:{meetingId:id,...(cursor?{id:{lt:cursor}}:{})},orderBy:{id:'desc'},take:51,
+       select:{id:true,body:true,createdAt:true,participantId:true,participant:{select:{name:true,role:true}}}
+     });
+     return {more:rows.length>50,messages:rows.slice(0,50).reverse().map(row=>({
+       id:row.id,body:row.body,createdAt:row.createdAt,name:row.participant.name,
+       host:row.participant.role===ParticipantRole.HOST,mine:participantId===row.participantId
+     }))};
+   });
+ }
  async guestVote(token:string|undefined,raw:unknown){
    const id=inviteId(token);
    return this.db.$transaction(async tx=>{
@@ -478,6 +511,12 @@ export class MeetingsController{
  constructor(private readonly service:MeetingsService,private readonly auth:AuthService){}
  @Post('mini/invite') async miniInvite(@Req() req:Request,@Body() raw:unknown){requireMini();const input=parse(z.object({code:z.string().max(64)}),raw);return this.service.botInvitation(await this.auth.require(req),input.code)}
  @Post('mini/request') async miniRequest(@Req() req:Request,@Body() raw:unknown){requireMini();const input=parse(z.object({code:z.string().max(64),participantId:uuid}),raw);return this.service.botRequest(await this.auth.require(req),input.code,input.participantId)}
+ @Get('meetings/:id/chat') async chat(@Req() req:Request,@Param('id') id:string){
+   return this.service.meetingChat(await this.auth.current(req),guestToken(req),parse(uuid,id),req.query.before);
+ }
+ @Post('meetings/:id/chat') async sendChat(@Req() req:Request,@Param('id') id:string,@Body() body:unknown){
+   return this.service.meetingChat(await this.auth.current(req),guestToken(req),parse(uuid,id),undefined,body,true);
+ }
  @Get('workspace') async workspace(@Req() req:Request){return this.service.workspace(await this.auth.require(req))}
  @Post('meetings') async create(@Req() req:Request,@Body() raw:unknown){return this.service.create(await this.auth.require(req),raw)}
  @Put('meetings/:id/vote') async ownerVote(@Req() req:Request,@Param('id') rawId:string,@Body() raw:unknown){return this.service.ownerVote(await this.auth.require(req),parse(uuid,rawId),raw)}

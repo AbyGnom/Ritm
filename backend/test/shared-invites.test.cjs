@@ -37,3 +37,23 @@ test('one link, 30 guests, no impersonation by an already claimed name, aggregat
  ok(await req('/meetings/'+m.id,{method:'DELETE',cookie}));assert.equal((await view(share,key())).status,404);assert.equal((await req('/guest',{guest:replacement})).status,404);
  const large=ok(await req('/meetings',{method:'POST',cookie,body:plan(50,'50 guests')}),201);assert.equal(large.participants.length,51);assert.equal(ok(await view(large.shareToken,key())).participants.length,50);assert.equal((await req('/meetings',{method:'POST',cookie,body:plan(51)})).status,400);
 });
+
+test('meeting messages stay in one room and require a current participant',async()=>{
+ const cookie=await account('Оля'),other=await account('Артём');
+ const make=async group=>ok(await req('/meetings',{cookie,method:'POST',body:{...plan(2),group}}),201);
+ const m=await make(''),second=await make('Кино'),guest=m.invites[0].token;
+ const chat='/meetings/'+m.id+'/chat';
+ const send=(who,body)=>req(chat,{...who,method:'POST',body:{body}});
+ assert.equal((await send({cookie},'  ')).status,400);
+ assert.equal((await send({cookie:other},'Нет')).status,404);
+ assert.equal((await req(chat,{guest:second.invites[0].token})).status,404);
+ ok(await send({cookie},'Встречаемся у входа'),201);
+ ok(await send({guest},'Буду'),201);
+ const rows=ok(await req(chat,{cookie})).messages;
+ assert.deepEqual(rows.map(m=>m.mine),[true,false]);
+ assert.equal(rows[1].name,m.invites[0].name);
+ assert.equal(ok(await req(chat+'?before='+rows[1].id,{guest})).messages.length,1);
+ assert.equal(ok(await req('/meetings/'+second.id+'/chat',{cookie})).messages.length,0);
+ ok(await req('/meetings/'+m.id+'/invites/'+m.invites[0].participantId+'/rotate',{cookie,method:'POST',body:{}}),201);
+ assert.equal((await req(chat,{guest})).status,404);
+});

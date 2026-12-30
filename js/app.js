@@ -193,7 +193,7 @@ function quickCreate(){
  '<fieldset><legend>Что в планах?</legend><div class="quick-plans">'+options+'</div></fieldset>'+
  '<div class="field" id="custom-plan" '+(preset>=0?'hidden':'')+'><label for="title">Название встречи</label><input id="title" name="title" required maxlength="100" placeholder="Например, настолки" value="'+esc(draft.title)+'"></div>'+
  (server?'':'<div class="field"><label for="host">Ваше имя</label><input id="host" name="host" required maxlength="40" autocomplete="given-name" value="'+esc(draft.host)+'"></div>')+
- (groups.length&&!again?'<div class="field"><label for="quick-group">Компания</label><select id="quick-group"><option value="">Разовая встреча</option>'+groups.map(g=>'<option value="'+esc(g.id)+'" '+(draft.groupId===g.id?'selected':'')+'>'+esc(g.name)+'</option>').join('')+'</select></div>':'')+
+ (!again||!draft.groupId?'<div class="quick-company"><div class="field"><label for="quick-group">Компания</label><select id="quick-group"><option value="">Разовая встреча</option>'+groups.map(g=>'<option value="'+esc(g.id)+'" '+(draft.groupId===g.id?'selected':'')+'>'+esc(g.name)+'</option>').join('')+'</select></div>'+action('+ Создать компанию','quick-company','sm','aria-expanded="false" aria-controls="new-company"')+'</div><div class="field" id="new-company" hidden><label for="new-company-name">Название компании</label><input id="new-company-name" maxlength="60" placeholder="Например, Свои" disabled><span class="small">Компания и её общий чат появятся вместе со встречей.</span></div>':'')+
  '<div class="field"><label for="guests">Кого зовём?'+(again&&draft.group?' · '+esc(draft.group):'')+'</label><textarea rows="2" name="guests" id="guests" required maxlength="'+(server?2100:650)+'" placeholder="Саша, Аня, Дима">'+esc(draft.guests)+'</textarea><span class="small">Имена через запятую, без себя.</span></div>'+
  action('Другие даты и настройки','quick-details','quiet sm')+'</div>'+
  '<div class="quick-summary stack"><fieldset><legend>Когда удобно?</legend><div class="quick-periods">'+periods.map(([key,label])=>action(label,'quick-time','sm','data-period="'+key+'" aria-pressed="'+(key===draft.period)+'"')).join('')+'</div></fieldset>'+
@@ -216,6 +216,15 @@ function create(groupId){
 function syncDraft(){
  const form=document.querySelector('#create-form');if(!form||!draft)return;
  if(form.hasAttribute('data-quick')){
+  const company=form.querySelector('#new-company-name');
+  if(company&&!company.disabled){
+   const value=company.value.trim();
+   if(!value||state.groups.some(g=>g.name.trim().toLowerCase()===value.toLowerCase())){
+    company.setCustomValidity(!value?'Введите название компании.':'Такое название уже есть. Выберите компанию из списка или придумайте другое название.');
+    company.reportValidity();return false;
+   }
+   draft.group=value;draft.groupId=null;
+  }
   draft.title=form.elements.title.value;
   draft.guests=form.elements.guests.value;
   if(!server)draft.host=form.elements.host.value;
@@ -523,7 +532,7 @@ function guestResults(m){
  const counts=new Map(r.slots.map(s=>[s.id,s.count])),best=Math.max(0,...m.slots.filter(s=>M.upcoming(s)).map(s=>counts.get(s.id)||0));
  return '<section class="card stack guest-results" id="guest-results"><div class="section-title"><h2>Результаты голосования</h2>'+badge(r.answered+' / '+r.total+' ответили','mint')+'</div><div class="meter" aria-label="Прогресс голосования"><span style="width:'+Math.round(100*r.answered/r.total)+'%"></span></div><p class="muted small">'+(m.confirmed?'Итоговое время подтверждено организатором.':M.expired(m)?'Все варианты времени прошли.':r.complete?'Все участники ответили. Итоговое время выбирает организатор.':'Предварительные итоги. Осталось ответов: '+(r.total-r.answered)+'.')+'</p><div class="guest-results-list">'+m.slots.map(s=>{const count=counts.get(s.id)||0;return '<div class="guest-result-row"><div class="spaced"><strong>'+esc(dateLabel(s.date)+' · '+time(s))+'</strong>'+badge(count+' / '+r.total,count===r.total?'mint':'neutral')+'</div><div class="meter"><span style="width:'+Math.round(100*count/r.total)+'%"></span></div>'+(m.confirmed?.slotId===s.id?'<span class="small">Выбранное время</span>':!m.confirmed&&!M.upcoming(s)?'<span class="small">Время прошло</span>':!m.confirmed&&count===best&&best>0?'<span class="small">Лучший '+(r.complete?'вариант':'вариант пока')+'</span>':'')+'</div>'}).join('')+'</div><p class="small">Показаны только суммарные ответы, без личных голосов.</p></section>';
 }
-function guestNext(m){return '<div class="guest-next actions">'+(m.results?action(guestResultsOpen?'Скрыть результаты':'Посмотреть результаты','server-guest-results','primary','aria-expanded="'+guestResultsOpen+'"'): '')+(m.groupId&&getGroup(m.groupId)?btn('Чат компании','#group/'+m.groupId,'quiet'):'')+btn('На главную','#home','quiet')+'</div>'+(m.answered&&m.groupId&&!getGroup(m.groupId)?'<p class="small guest-company-tip">Чтобы обсуждать планы в чате компании, попросите организатора прислать приглашение в чат.</p>':'')+(guestResultsOpen?guestResults(m):'')}
+function guestNext(m){return '<div class="guest-next actions">'+(m.results?action(guestResultsOpen?'Скрыть результаты':'Посмотреть результаты','server-guest-results','primary','aria-expanded="'+guestResultsOpen+'"'): '')+(m.groupId&&getGroup(m.groupId)?btn('Чат компании','#group/'+m.groupId,'quiet'):'')+btn('На главную','#home','quiet')+'</div>'+(m.answered&&m.groupId&&!getGroup(m.groupId)?'<p class="small guest-company-tip">Чат этой встречи уже доступен. Для общего чата компании понадобится отдельное приглашение.</p>':'')+(guestResultsOpen?guestResults(m):'')}
 function guestPage(token){
  if(!token)return '<div class="guest-wrap"><section class="card stack"><h2>Приглашение недействительно</h2>'+btn('На главную','#home','primary')+'</section></div>';
  if(token!==guestRouteToken){guestRouteToken=token;guestData=null;guestError='';guestSaved=false;guestResultsOpen=false;guestLoading=true;queueMicrotask(()=>loadGuest(token))}
@@ -591,6 +600,13 @@ function render(){
  if(lastRoute!==r.hash)window.scrollTo({top:0,left:0,behavior:'instant'});
  
  window.RitmChat?.beforeRender();app.innerHTML=layout(html,displayView,guest);lastRoute=r.hash;
+ if(server&&document.querySelector('meta[name="ritm-meeting-chat"]')){
+  const token=guest&&['join','guest'].includes(r.view)?currentGuestToken():null;
+  const meeting=token&&guestRouteToken===token&&!guestError&&!guestLoading&&!guestData?.kind?guestData:
+    displayView==='results'?getMeeting(r.arg):null;
+  const allowed=meeting&&(!meeting.memberOnly||meeting.myParticipantId&&(!meeting.identityRequired||account?.verifiedPlatforms?.length));
+  window.RitmMeetingChat.mount(allowed?meeting.id:null,token,account?.id);
+ }
  document.body.dataset.view=displayView;window.RitmMotion?.syncNav();document.dispatchEvent(new CustomEvent('ritm:render'));const chatGroup=r.view==='group'?getGroup(r.arg):null;window.RitmChat?.mount(chatGroup,chatGroup?chatGroup.meetingIds.map(getMeeting).filter(Boolean).reverse():[]);
  document.title='Ритм · '+({home:'Встречайтесь чаще',example:'Пример встречи',meetings:'Мои встречи',groups:'Компании',create:'Новая встреча',results:'Результаты',invite:'Приглашение',guest:'Голосование',join:'Приглашение',receipt:'Ответ сохранён',group:'Компания',response:'Ответ друга','host-vote':'Мой голос','chat-vote':'Голосование компании','notifications':'Уведомления','company-join':'Приглашение в компанию','account':'Аккаунт'}[r.view]||'Встречи');
 }
@@ -664,7 +680,16 @@ app.addEventListener('click',async e=>{
   for(const item of el.parentNode.children)item.setAttribute('aria-pressed',String(item===el));
   const times=document.querySelector('#quick-times');times.innerHTML=slotSummary();window.RitmMotion?.reveal(times);break
  }
- case 'quick-details':syncDraft();draft.quick=false;render();break;
+ case 'quick-company':{
+  const field=document.querySelector('#new-company'),input=field.querySelector('input'),select=document.querySelector('#quick-group');
+  const open=field.hidden;
+  field.hidden=!open;input.disabled=!open;input.required=open;
+  select.closest('.field').hidden=open;
+  el.setAttribute('aria-expanded',String(open));el.textContent=open?'Отменить создание компании':'+ Создать компанию';
+  if(open)input.focus();else{input.setCustomValidity('');draft.groupId=select.value||null;draft.group=getGroup(select.value)?.name||'';select.focus()}
+  break
+ }
+ case 'quick-details':if(syncDraft()===false)break;draft.quick=false;render();break;
  case 'camp-players-page':{const id=el.dataset.group,p=Number(el.dataset.page);if(Number.isInteger(p)&&p>=0&&[route().arg,'poll-'+route().arg].includes(id)){campPages.set(id,p);render()}break}
  case 'avatar-select':{
   if(!server||!account||!avatarKnown(el.dataset.avatarId)||el.dataset.avatarId===account.avatarId)break;
@@ -783,7 +808,7 @@ app.addEventListener('submit',async e=>{
   finally{busy--;delete f.dataset.submitting;submit.disabled=false}return;
  }
  if(f.id==='create-form'){
-  try{syncDraft();const guests=draft.guests.split(/[,;\n]+/).map(x=>x.trim()).filter(Boolean);
+  try{if(syncDraft()===false)return;const guests=draft.guests.split(/[,;\n]+/).map(x=>x.trim()).filter(Boolean);
    if(server){f.dataset.submitting='true';const submit=f.querySelector('[type=submit]');submit.disabled=true;busy++;try{const m=await B.create({title:draft.title,groupId:draft.groupId,group:draft.group,identityRequired:draft.identityRequired,note:draft.note,slots:draft.slots,guests,zone:M.zone()});await loadWorkspace();draft=null;navigate('#results/'+m.id);notify('meeting.created',{meeting:m.title,total:m.participants.length})}finally{busy--;delete f.dataset.submitting;submit.disabled=false}return}
    const m=M.makeMeeting({...draft,guests});M.applyPreferences(m,getGroup(draft.groupId));state.meetings.unshift(m);M.remember(state,m);if(!save())return;draft=null;navigate('#results/'+m.id);notify('meeting.created',{meeting:m.title,total:m.participants.length})}
   catch(err){f.querySelector('#form-error').textContent=err.message;notify('error',{title:'Не удалось создать встречу',message:err.message})}
@@ -805,6 +830,7 @@ app.addEventListener('submit',async e=>{
  }
 });
 document.querySelector('.skip').addEventListener('click',e=>{e.preventDefault();const main=document.querySelector('#main');main.tabIndex=-1;main.focus();main.scrollIntoView()});
+app.addEventListener('input',e=>{if(e.target.id==='new-company-name')e.target.setCustomValidity('')});
 app.addEventListener('change',e=>{
  if(e.target.id!=='quick-group'||!draft?.quick)return;
  if(!draft.groupId)draft.looseGuests=document.querySelector('#guests').value;

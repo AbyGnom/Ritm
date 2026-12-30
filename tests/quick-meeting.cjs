@@ -32,12 +32,23 @@ process.exitCode=1; // An unexpected browser exit must not count as a pass.
  await click('[data-action=quick-plan][data-index="1"]');
  await click('[data-period=evening]');
  await ev("document.querySelector('#guests').value='Саша, Дима'");
+ await click('[data-action=quick-company]');
+ await ev("document.querySelector('#new-company-name').value='На выходных'");
  await snap('quick-desktop');
  await c('Emulation.setDeviceMetricsOverride',{width:390,height:844,deviceScaleFactor:1,mobile:true});
  await snap('quick-mobile');
  await click('#create-form [type=submit]');
  await until("document.querySelector('#shared-link')?.value");
  const url=await ev("document.querySelector('#shared-link').value"),results=await ev("location.href");
+ await until("!!document.querySelector('.intro-actions a[href^=\"#group/\"]')");
+ const say=async body=>{
+  await click('.meeting-talk summary');
+  await until("document.querySelector('.meeting-talk[open] button[type=submit]')?.disabled===false");
+  await ev("document.querySelector('.meeting-talk textarea').value="+JSON.stringify(body));
+  await click('.meeting-talk button[type=submit]');
+  await until("document.querySelector('.talk-log')?.innerText.includes("+JSON.stringify(body)+")");
+ };
+ await say('У входа в восемь');
  await snap('quick-results');
  await c('Network.clearBrowserCookies');
  await c('Page.navigate',{url:base+'/?guestQA=1'+new URL(url).hash});
@@ -46,12 +57,19 @@ process.exitCode=1; // An unexpected browser exit must not count as a pass.
  await until("!!document.querySelector('#server-guest-form')");
  await click('[name=choice]');
  await snap('quick-guest');
+ await say('Я буду!');
+ assert(await ev("document.querySelector('.talk-log').innerText.includes('У входа в восемь')"));
+ await ev("document.querySelector('.meeting-talk').scrollIntoView({block:'center',behavior:'instant'})");
+ await snap('guest-chat');
  await click('#server-guest-form button[type=submit]');
  await until("!!document.querySelector('.server-guest-status')");
  await c('Network.setCookie',{name:cookieName,value:cookieValue,url:base,httpOnly:true,sameSite:'Strict'});
  await c('Page.navigate',{url:results});
  await until("document.querySelector('.quick-progress')?.innerText.includes('1 из 2')");
  await until("document.querySelector('[data-workspace-boss]')?.dataset.avatarLoaded==='1'",40000);
+ await click('.meeting-talk summary');
+ await until("document.querySelector('.talk-log')?.innerText.includes('Я буду!')");
+ await ev("document.querySelector('.meeting-talk textarea').value='Черновик'");
  await snap('quick-voted');
  // A second browser responds while the organizer keeps the results open.
  const headers={Authorization:'Share '+new URL(url).hash.split('/').at(-1),'X-Ritm-Claim':require('crypto').randomBytes(32).toString('hex')};
@@ -63,6 +81,7 @@ process.exitCode=1; // An unexpected browser exit must not count as a pass.
  const saved=await fetch(base+'/api/v1/guest/vote',{headers:{...guest,'Content-Type':'application/json'},method:'PUT',body:JSON.stringify({choices:[ballot.slots[0].id]})});
  assert(saved.ok);
  await until("document.querySelector('[data-workspace-boss]')?.dataset.avatarLoaded==='2' && document.querySelector('.result-highlight').innerText.includes('Нашлось время для всех!')",40000);
+ assert.equal(await ev("document.querySelector('.meeting-talk textarea').value"),'Черновик');
  await snap('quick-complete');
  await click('a[href^="#create/repeat-"]');
  await until("!!document.querySelector('[data-quick]')");

@@ -88,3 +88,19 @@ test('real company membership, immutable chat authors, poll and announcement per
   }finally{await db.$disconnect()}
  }
 });
+
+test('company membership alone does not grant access to meeting discussions',async()=>{
+ const owner=await account('Owner'),member=await account('Kate');
+ const input=plan(),meeting=ok(await post('/meetings',owner.cookie,input),201);
+ const company='/companies/'+meeting.groupId;
+ const person=ok(await req('/workspace',{cookie:owner.cookie})).groups[0].members.find(p=>p.name==='Kate');
+ const link=ok(await post(company+'/members/'+person.id+'/invite',owner.cookie),201);
+ ok(await post('/companies/join',member.cookie,{token:link.token}),201);
+ const room='/meetings/'+meeting.id+'/chat';
+ ok(await post(room,member.cookie,{body:'Meeting only'}),201);
+ const history=ok(await req(room,{cookie:owner.cookie}));
+ assert.equal(history.messages[0].name,'Kate');
+ assert(!JSON.stringify(ok(await req(company+'/chat',{cookie:owner.cookie}))).includes('Meeting only'));
+ const other=ok(await post('/meetings',owner.cookie,{...input,groupId:meeting.groupId,guests:['John']}),201);
+ assert.equal((await req('/meetings/'+other.id+'/chat',{cookie:member.cookie})).status,404);
+});

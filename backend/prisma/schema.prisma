@@ -94,6 +94,7 @@ model CompanyMember {
 }
 
 model Meeting {
+  chatMessages MeetingMessage[]
   id              String               @id @default(uuid()) @db.Uuid
   ownerId         String               @db.Uuid
   sharedInviteId  String               @unique @default(dbgenerated("gen_random_uuid()")) @db.Uuid
@@ -132,7 +133,20 @@ model MeetingSlot {
   @@index([meetingId, startAt])
 }
 
+model MeetingMessage {
+  id            Int                @id @default(autoincrement())
+  meetingId     String             @db.Uuid
+  meeting       Meeting            @relation(fields: [meetingId], references: [id], onDelete: Cascade)
+  participantId String             @db.Uuid
+  participant   MeetingParticipant @relation(fields: [participantId], references: [id], onDelete: Cascade)
+  body          String
+  createdAt     DateTime           @default(now())
+
+  @@index([meetingId, id])
+}
+
 model MeetingParticipant {
+  messages MeetingMessage[]
   id              String          @id @default(uuid()) @db.Uuid
   meetingId       String          @db.Uuid
   meeting         Meeting         @relation(fields: [meetingId], references: [id], onDelete: Cascade)
