@@ -98,7 +98,7 @@ export class MeetingsService {
    for(const p of participants)if(p.vote){votes[p.id]=p.vote.choices.map(c=>c.slotId);if(p.role===ParticipantRole.GUEST)recurring[p.id]=p.vote.remember}
    return {
     id:m.id,title:m.title,expired:expired(m),host:host.name,hostId:host.id,group:m.company?.name||'',groupId:m.companyId,note:m.note,zone:m.zone,identityRequired:m.identityRequired,
-    participants:participants.map(p=>({id:p.id,name:p.name,claimed:!!p.claimHash,registered:!!p.userId})),slots:m.slots.map(slotView),createdAt:m.createdAt.toISOString(),votes,recurring,suggestions:{},
+    participants:participants.map(p=>({id:p.id,name:p.name,companyMemberId:p.companyMemberId,claimed:!!p.claimHash,registered:!!p.userId})),slots:m.slots.map(slotView),createdAt:m.createdAt.toISOString(),votes,recurring,suggestions:{},
     confirmed:m.confirmedSlotId&&m.confirmedAt?{slotId:m.confirmedSlotId,at:m.confirmedAt.toISOString()}:null,
     shareToken:participants.some(p=>p.role===ParticipantRole.GUEST&&(activeInvite(p)||p.userId))?shareTokenFor(m.sharedInviteId):null,
     botInvite:botInviteFor(m.sharedInviteId),

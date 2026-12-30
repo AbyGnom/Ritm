@@ -85,7 +85,7 @@ function intro(eyebrow,title,description,cta='',room=null){
  const allPlayers=room?(room.members||[]).filter(p=>p.joined&&avatarKnown(p.avatarId)):[],pageCount=Math.max(1,Math.ceil(allPlayers.length/3)),page=Math.min(pageCount-1,Math.max(0,campPages.get(room?.id)||0));
  const selectedPlayers=allPlayers.slice(page*3,page*3+3).map(p=>({memberId:p.id,avatarId:p.avatarId,name:p.name}));
  const avatarPages=room&&pageCount>1?'<div class="camp-avatar-pages"><button type="button" class="btn sm" data-action="camp-players-page" data-group="'+esc(room.id)+'" data-page="'+(page-1)+'" aria-label="Предыдущие участники" '+(page===0?'disabled':'')+'>←</button><span class="small">'+(page*3+1)+'–'+Math.min(allPlayers.length,page*3+3)+' из '+allPlayers.length+'</span><button type="button" class="btn sm" data-action="camp-players-page" data-group="'+esc(room.id)+'" data-page="'+(page+1)+'" aria-label="Следующие участники" '+(page===pageCount-1?'disabled':'')+'>→</button></div>':'';
- const mayInvite=room&&(!server||room.role==='owner')&&room.guests.length<(server?50:15);
+ const mayInvite=room&&!room.poll&&(!server||room.role==='owner')&&room.guests.length<(server?50:15);
  const inviteSeats=room?'<div class="camp-seat-controls">'+[0,1,2].map(i=>selectedPlayers[i]?'<span class="camp-member-label" data-camp-seat="'+i+'">'+esc(selectedPlayers[i].name)+'</span>':mayInvite?'<button type="button" class="camp-seat-invite" data-action="company-add-person" data-group="'+esc(room.id)+'" data-camp-seat="'+i+'" title="Пригласить участника" aria-label="Пригласить участника, свободное место '+(i+1)+'">'+icon('plus',22)+'</button>':'').join('')+'</div>':'';
  const motif='<div class="workspace-boss" '+(room?'data-company-id="'+esc(room.id)+'" data-avatar-seats="'+esc(JSON.stringify(selectedPlayers))+'" ':'')+'data-workspace-boss="'+(sceneKind==='meetings'?'lounge':room?'campfire-room':sceneKind==='group'||sceneKind==='groups'?'campfire':'idle')+'"><button type="button" class="workspace-boss-stage" aria-label="'+(sceneKind==='group'||sceneKind==='groups'?'Босс: сделать глоток':'Поприветствовать Босса')+'"><canvas aria-hidden="true"></canvas></button>'+inviteSeats+avatarPages+'</div>';
  const context=kind==='example'||kind==='invite'||kind==='guest'||kind==='join'||kind==='chat-vote'||kind==='host-vote'||kind==='response'||kind==='group'||kind==='results';
@@ -155,7 +155,7 @@ function exampleMeeting(){
 function meetingRow(m,share=false){
  const expired=M.expired(m);
  const r=m.memberOnly?m.aggregate:M.rank(m),s=m.confirmed?m.slots.find(x=>x.id===m.confirmed.slotId):null;
- return '<article class="meeting-row"><div><div class="status-line">'+badge(m.confirmed?'Подтверждена':expired?'Время прошло':r.complete?'Все ответили':'Ждём ответы',expired?'neutral':m.confirmed||r.complete?'mint':'yellow')+(m.example?badge('Пример','lav'):'')+'</div><h3>'+esc(m.title)+'</h3><p>'+esc(m.group||'Разовая встреча')+' · '+(s?esc(dateLabel(s.date)+' · '+time(s)):r.answered+' из '+r.total+' ответили')+'</p><div class="meter" aria-label="Ответили '+r.answered+' из '+r.total+'"><span style="width:'+Math.round(r.answered/r.total*100)+'%"></span></div></div>'+(share?'<div class="company-meeting-actions">'+btn(m.confirmed?'Посмотреть':'Открыть','#results/'+m.id,'sm')+'<button type="button" class="btn sm" data-chat-share="'+esc(m.id)+'" aria-label="'+(m.confirmed?'Опубликовать итог':'Отправить голосование')+' в чат: '+esc(m.title)+'">В чат</button></div>':'<div class="meeting-row-actions">'+btn(m.confirmed?'Посмотреть':'Открыть','#results/'+m.id,'sm')+(!m.memberOnly?action('Удалить','delete','sm meeting-row-delete','data-id="'+esc(m.id)+'" aria-label="Удалить встречу '+esc(m.title)+'"'):'')+'</div>')+'</article>'
+ return '<article class="meeting-row"><div><div class="status-line">'+badge(m.confirmed?'Подтверждена':expired?'Время прошло':r.complete?'Все ответили':'Ждём ответы',expired?'neutral':m.confirmed||r.complete?'mint':'yellow')+(m.example?badge('Пример','lav'):'')+'</div><h3>'+esc(m.title)+'</h3><p>'+esc(m.group||'Разовая встреча')+' · '+(s?esc(dateLabel(s.date)+' · '+time(s)):r.answered+' из '+r.total+' ответили')+'</p><div class="meter" aria-label="Ответили '+r.answered+' из '+r.total+'"><span style="width:'+Math.round(r.answered/r.total*100)+'%"></span></div></div>'+(share?'<div class="company-meeting-actions">'+btn(m.confirmed?'Посмотреть':'Открыть','#results/'+m.id,'sm')+'<button type="button" class="btn sm" data-chat-share="'+esc(m.id)+'" aria-label="'+(m.confirmed?'Опубликовать итог':'Отправить голосование')+' в чат: '+esc(m.title)+'">В чат</button></div>':'<div class="meeting-row-actions">'+btn(m.confirmed?'Посмотреть':'Открыть','#results/'+m.id,'sm')+(!m.memberOnly?btn('Повторить','#create/repeat-'+m.id,'sm')+action('Удалить','delete','sm meeting-row-delete','data-id="'+esc(m.id)+'" aria-label="Удалить встречу '+esc(m.title)+'"'):'')+'</div>')+'</article>'
 }
 function meetings(){
  const active=[],past=[],done=[];
@@ -173,13 +173,54 @@ function newDraft(group){
  return {title:group?.lastTitle||'',host:server?(account?.name||''):group?.host||'',guests:group?.guests?.join(', ')||'',group:group?.name||'',groupId:group?.id||null,identityRequired:false,note:'',slots:templates.length?templates:[{date:friday,start:'19:30',end:'21:00'},{date:M.datePlus(friday,1),start:'19:30',end:'21:00'}]}
 }
 function slotHtml(s,i){return '<div class="slot-row" data-slot data-preferred="'+(s.preferred?'1':'0')+'"><div class="field"><label for="date-'+i+'">Дата</label><input id="date-'+i+'" aria-label="Дата варианта '+(i+1)+'" type="date" min="'+M.today()+'" value="'+esc(s.date)+'" required></div><div class="field"><label for="start-'+i+'">Начало</label><input id="start-'+i+'" aria-label="Начало варианта '+(i+1)+'" type="time" value="'+esc(s.start)+'" required></div><div class="field"><label for="end-'+i+'">Конец</label><input id="end-'+i+'" aria-label="Конец варианта '+(i+1)+'" type="time" value="'+esc(s.end)+'" required></div><button type="button" class="remove-slot" data-action="remove-slot" data-index="'+i+'" aria-label="Удалить вариант '+(i+1)+'" '+(draft.slots.length===1?'disabled':'')+'>'+icon('x',18)+'</button></div>'}
+const plans=['Посидеть с друзьями','Поиграть вечером','Сходить в кино'];
+function repeatDraft(m){
+ const group=getGroup(m.groupId);
+ const slots=M.repeat({template:m.slots.map(s=>({...s,preferred:s.id===m.confirmed?.slotId}))});
+ return {...newDraft(group),title:m.title,host:server?account.name:m.host,note:m.note||'',identityRequired:!!m.identityRequired,
+  guests:m.participants.filter(p=>p.id!==m.hostId).map(p=>p.name).join(', '),slots,period:'repeat',repeating:true,quick:true};
+}
+function slotSummary(){
+ return draft.slots.map(s=>'<div class="quick-slot"><span>'+esc(dateLabel(s.date))+'</span><b>'+esc(time(s))+'</b>'+(s.preferred?badge('В прошлый раз','mint'):'')+'</div>').join('');
+}
+function quickCreate(){
+ const preset=plans.indexOf(draft.title),again=!!draft.repeating;
+ const options=[...plans,'Свой вариант'].map((title,i)=>action('<span aria-hidden="true">'+['🍻','🎮','🎬','✎'][i]+'</span>'+title,'quick-plan','quick-plan','data-index="'+i+'" aria-pressed="'+(i===(preset<0?3:preset))+'"')).join('');
+ const groups=state.groups.filter(g=>!server||g.role==='owner');
+ const periods=[['weekend','Выходные'],['evening','Ближайшие вечера']];
+ return intro('',again?'Повторить встречу':'Когда собираемся?',again?'Состав и время уже заполнены. Друзья ответят заново.':'Одна ссылка для всей компании.')+
+ '<form id="create-form" data-quick class="quick-form card raised"><div class="quick-setup stack">'+
+ '<fieldset><legend>Что в планах?</legend><div class="quick-plans">'+options+'</div></fieldset>'+
+ '<div class="field" id="custom-plan" '+(preset>=0?'hidden':'')+'><label for="title">Название встречи</label><input id="title" name="title" required maxlength="100" placeholder="Например, настолки" value="'+esc(draft.title)+'"></div>'+
+ (server?'':'<div class="field"><label for="host">Ваше имя</label><input id="host" name="host" required maxlength="40" autocomplete="given-name" value="'+esc(draft.host)+'"></div>')+
+ (groups.length&&!again?'<div class="field"><label for="quick-group">Компания</label><select id="quick-group"><option value="">Разовая встреча</option>'+groups.map(g=>'<option value="'+esc(g.id)+'" '+(draft.groupId===g.id?'selected':'')+'>'+esc(g.name)+'</option>').join('')+'</select></div>':'')+
+ '<div class="field"><label for="guests">Кого зовём?'+(again&&draft.group?' · '+esc(draft.group):'')+'</label><textarea rows="2" name="guests" id="guests" required maxlength="'+(server?2100:650)+'" placeholder="Саша, Аня, Дима">'+esc(draft.guests)+'</textarea><span class="small">Имена через запятую, без себя.</span></div>'+
+ action('Другие даты и настройки','quick-details','quiet sm')+'</div>'+
+ '<div class="quick-summary stack"><fieldset><legend>Когда удобно?</legend><div class="quick-periods">'+periods.map(([key,label])=>action(label,'quick-time','sm','data-period="'+key+'" aria-pressed="'+(key===draft.period)+'"')).join('')+'</div></fieldset>'+
+ '<div id="quick-times" aria-live="polite">'+slotSummary()+'</div><p class="small">Часовой пояс · '+esc(M.zone())+'. Вы свободны во всех вариантах.</p>'+
+ (draft.note?'<p>'+esc(draft.note)+'</p>':'')+
+ '<div id="form-error" class="error" role="alert"></div><button class="btn primary block" type="submit">Получить ссылку '+icon('arrow',18)+'</button><p class="small">'+(draft.identityRequired?'Требуется подтверждённый аккаунт.':server?'Друзья смогут ответить без регистрации.':'В ссылке будут имена гостей. Из другого браузера ответ нужно переслать организатору.')+'</p></div></form>';
+}
 function create(groupId){
- if(server&&groupId&&getGroup(groupId)?.role!=='owner')return fallback('Новые встречи в этой компании создаёт организатор.');
+ if(!draft&&groupId?.startsWith('repeat-')){
+  const m=getMeeting(groupId.slice(7));
+  if(!m||m.memberOnly)return fallback('Встреча недоступна.');
+  draft=repeatDraft(m);
+ }
+ if(!draft&&!groupId)draft={...newDraft(),quick:true,title:plans[0],period:'weekend',slots:M.quickSlots('weekend')};
+ if(draft?.quick)return quickCreate();
+ if(server&&!draft&&groupId&&getGroup(groupId)?.role!=='owner')return fallback('Новые встречи в этой компании создаёт организатор.');
  if(!draft)draft=newDraft(getGroup(groupId));
  return intro('Новая встреча','Когда соберёмся?','Предложите удобное время и отправьте друзьям ссылку на голосование.')+'<div class="grid-2 workspace-layout create-workspace"><form id="create-form" class="card raised stack form-panel"><h2>Детали встречи</h2><div class="field"><label for="title">Название встречи</label><input id="title" name="title" maxlength="100" placeholder="Например, вечер Dota 2" required value="'+esc(draft.title)+'"></div><div class="grid-even meeting-identity"><div class="field"><label for="host">Ваше имя</label><input id="host" name="host" maxlength="40" placeholder="Илья" required '+(server?'readonly':'')+' value="'+esc(draft.host)+'"></div><div class="field"><label for="group">Название компании (необязательно)</label><input id="group" name="group" maxlength="60" placeholder="Пати на вечер" value="'+esc(draft.group)+'"><span class="small">Укажите название, если нужен общий чат.</span></div></div><div class="field"><label for="guests">Кого зовём?</label><textarea id="guests" name="guests" placeholder="Катя, Мария, Дима" required maxlength="'+(server?2100:650)+'">'+esc(draft.guests)+'</textarea><span class="small">Имена через запятую или с новой строки. Максимум '+(server?50:15)+'. Себя добавлять не нужно.</span></div>'+(server?'<fieldset class="identity-mode"><legend>Доступ к голосованию</legend><label class="check"><input type="checkbox" name="identityRequired" '+(draft.identityRequired?'checked':'')+'> <span>Только подтверждённые аккаунты Telegram или Discord</span></label><p class="small">Организатор одобряет нового участника. Анонимные ответы отключены. Для обычной встречи оставьте этот пункт выключенным.</p>'+(!integrationStatus.telegram?.ready&&!integrationStatus.discord?.ready?'<p class="small">Боты ещё не подключены. Защищённая встреча станет доступна участникам после настройки.</p>':'')+'</fieldset>':'')+'<div class="field"><label for="note">Детали (необязательно)</label><textarea id="note" name="note" maxlength="300" placeholder="Где, во что играем или повод">'+esc(draft.note)+'</textarea></div><div class="form-section"><h2>Варианты времени</h2><p class="muted small" style="margin-bottom:13px">Часовой пояс организатора: '+esc(M.zone())+'. Вы свободны во всех предложенных вариантах; позже свой голос можно изменить.</p><div id="slot-list" class="stack-tight">'+draft.slots.map(slotHtml).join('')+'</div>'+(draft.slots.some(s=>s.preferred)?'<p class="small" style="margin-top:8px">Подставили прошлые варианты на следующую неделю, включая подтверждённое время.</p>':'')+'<div class="actions" style="margin-top:12px">'+action(icon('plus',18)+' Добавить вариант','add-slot','sm')+action('Добавить выходные','weekend','sm soft')+'</div></div><div class="hint">'+icon('lock',18)+' '+(server?'Одна ссылка для всей компании. Обычная встреча допускает гостей; защищённая требует подтверждения аккаунта.':'В ссылке будут имена, описание и варианты этой встречи. Личное расписание не требуется.')+'</div><div id="form-error" class="error" role="alert"></div><button class="btn primary block" type="submit">Создать приглашение</button></form><aside class="stack workspace-guide"><section class="card mint"><div class="step-icon">'+icon('link')+'</div><h2>Приглашение по ссылке</h2><p style="margin-top:9px">'+(server?'Отправьте одну ссылку в общий чат. Для защищённой встречи понадобится подтверждённый аккаунт.':'Скопируйте приглашение, отправьте в чат компании. Каждый выбирает своё имя и отмечает удобное время.')+'</p></section><section class="card"><h3>Что будет дальше</h3><div class="stack-tight" style="margin-top:15px"><div class="preview-row">'+icon('check')+' Друзья голосуют</div><div class="preview-row">'+icon('check')+' Ритм сравнивает варианты</div><div class="preview-row">'+icon('check')+' Вы подтверждаете общее окно</div></div></section><div class="hint">'+(server?'<strong>Синхронизация включена.</strong> Ответы сразу сохраняются на сервере и обновляются у организатора.':'<strong>Пока без сервера.</strong> Ответы в другом браузере можно передать организатору ссылкой на ответ.')+'</div></aside></div>'
 }
 function syncDraft(){
  const form=document.querySelector('#create-form');if(!form||!draft)return;
+ if(form.hasAttribute('data-quick')){
+  draft.title=form.elements.title.value;
+  draft.guests=form.elements.guests.value;
+  if(!server)draft.host=form.elements.host.value;
+  return;
+ }
  for(const k of ['title','host','group','guests','note'])draft[k]=form.elements[k].value;
  draft.identityRequired=!!form.elements.identityRequired?.checked;
  const group=getGroup(draft.groupId);if(group&&group.name!==draft.group)draft.groupId=null;
@@ -213,18 +254,41 @@ function platformBadges(values=[],verified=[]){return [...new Set([...values,...
   return intro(m.groupId?'Встреча компании':'Разовая встреча',esc(m.title),esc(m.group||'Приглашение в аккаунте')+' · '+esc(m.zone),(m.groupId&&getGroup(m.groupId)?btn('Чат компании','#group/'+m.groupId,'primary sm')+' ': '')+btn('Мои встречи','#meetings','sm'))+
     '<div class="member-meeting-grid"><section class="card stack">'+(m.participantName?'<div class="server-guest-name">'+ava({name:m.participantName})+'<div><strong>'+esc(m.participantName)+'</strong><div class="small">Ваш аккаунт · приглашение принято</div></div></div>':'')+(confirmed?'<h2>Встреча подтверждена</h2><div class="best-time">'+esc(dateLabel(confirmed.date)+' · '+time(confirmed))+'</div>':M.expired(m)?'<h2>Все варианты времени прошли</h2>':m.myParticipantId&&m.canVote===false?'<h2>Подключите Telegram или Discord</h2><p>Для этой встречи нужен подтверждённый аккаунт.</p>'+action('Подключить аккаунт','connect-from-invite','primary'):m.myParticipantId?'<h2>'+ (m.answered?'Ваш ответ':'Когда вам удобно?')+'</h2>'+(m.note?'<p>'+esc(m.note)+'</p>':'')+(m.suggested?'<p class="hint">Подставили ваши привычные окна. Проверьте и подтвердите их.</p>':'')+'<form class="stack" id="member-vote-form" data-id="'+esc(m.id)+'"><fieldset><legend>Варианты времени</legend><p class="small">Можно выбрать несколько вариантов или ни одного.</p><div class="vote-list">'+m.slots.map(s=>voteOption(s,m.zone,m.choices)).join('')+'</div></fieldset>'+(m.groupId?'<label class="check"><input type="checkbox" id="member-remember" '+(m.remember?'checked':'')+'> <span>Запомнить мои привычные окна для компании.</span></label>':'')+'<p class="error" id="member-vote-error" role="alert"></p><button class="btn primary block" type="submit">Сохранить ответ</button></form>':'<h2>Вы не участвуете в этой встрече</h2><p class="muted">Можно следить за общими итогами и обсудить планы в чате.</p>')+'</section>'+guestResults({...m,results:r})+'</div>';
  }
+function voteRoom(m){
+ const group=getGroup(m.groupId);
+ const members=m.participants.flatMap((p,index)=>{
+  if(p.id===m.hostId||!Object.hasOwn(m.votes,p.id))return [];
+  const member=group?.members?.find(x=>x.id===p.companyMemberId);
+  const avatarId=avatarKnown(member?.avatarId)?member.avatarId:avatarCatalog[(index-1+4)%4].id;
+  return [{id:p.id,name:p.name,joined:true,avatarId}];
+ });
+ return {id:'poll-'+m.id,poll:true,members};
+}
+function responseProgress(m){
+ const friends=m.participants.filter(p=>p.id!==m.hostId);
+ const waiting=friends.filter(p=>!Object.hasOwn(m.votes,p.id));
+ const count=friends.length-waiting.length;
+ const next=waiting.length?'Ждём · '+waiting.slice(0,3).map(p=>esc(p.name)).join(', ')+(waiting.length>3?' и ещё '+(waiting.length-3):''):'Все друзья ответили';
+ return '<span class="quick-progress"><b>Ответы гостей · '+count+' из '+friends.length+'</b><span>'+next+'</span></span>';
+}
+function quickShare(m){
+ if(server&&!m.shareToken)return '';
+ const attrs='data-id="'+esc(m.id)+'"';
+ return action(icon('link',17)+' Скопировать ссылку',server?'copy-shared-invite':'copy-invite','primary sm',attrs)+
+ (navigator.share?action('Поделиться','quick-share','sm',attrs):'');
+}
 function results(m){
  if(!m)return fallback('Встреча не найдена или у вас нет доступа.');
  if(server&&m.memberOnly)return memberMeeting(m);
  const r=M.rank(m),c=m.confirmed?m.slots.find(s=>s.id===m.confirmed.slotId):null;
   const available=r.slots.filter(s=>M.upcoming(s)),expired=M.expired(m),b=available[0]||r.best;
  const url=server?'':invitation(m);
- const resultTitle=c?'Встреча подтверждена':expired?'Время прошло':!r.complete?'Пока ждём ответы':b.unanimous?'Нашли общее окно!':'Общего окна нет';
+ const resultTitle=c?'Встреча подтверждена':expired?'Время прошло':!r.complete?'Пока ждём ответы':b.unanimous?'Нашлось время для всех!':'Общего окна нет';
  const chosen=c||b;
- const summary=c?'Время выбрано организатором.':expired?'Все предложенные варианты уже прошли. Создайте встречу с новыми датами.':!r.complete?'Предварительный результат: '+r.answered+' из '+r.total+' ответили.':b.unanimous?'В это время свободны все: '+npeople(r.total)+'.':b.count?'Лучший вариант подходит '+b.count+' из '+r.total+'. Не все смогут прийти.':'Ни один предложенный вариант не подходит.';
+ const summary=c?'Время выбрано организатором.':expired?'Все предложенные варианты уже прошли. Создайте встречу с новыми датами.':!r.complete?'С учётом организатора ответили '+r.answered+' из '+r.total+'.':b.unanimous?'В это время свободны все: '+npeople(r.total)+'.':b.count?'Лучший вариант подходит '+b.count+' из '+r.total+'. Не все смогут прийти.':'Ни один предложенный вариант не подходит.';
  const color=c||!expired&&r.complete&&b.unanimous?'mint':'yellow';
  const memberStatus=p=>Object.hasOwn(m.votes,p.id)?badge('Ответил','mint'):badge('Ждём','neutral');
- return intro('Результаты встречи',esc(m.title),esc(m.group||'Разовая встреча')+' · '+npeople(r.total)+' · '+esc(m.zone),(m.groupId&&getGroup(m.groupId)?btn('Чат компании','#group/'+m.groupId,'sm')+' '+(server?action('Отправить в чат','server-share-poll','quiet sm','data-id="'+esc(m.id)+'"')+' ':''): '')+btn('Все встречи','#meetings','sm'))+
+ return intro('Результаты встречи',esc(m.title),esc(m.group||'Разовая встреча')+' · '+esc(m.zone)+(expired||c?'':responseProgress(m)),(!expired&&!c?quickShare(m):'')+(m.groupId&&getGroup(m.groupId)?btn('Чат компании','#group/'+m.groupId,'sm')+' '+(server?action('Отправить в чат','server-share-poll','quiet sm','data-id="'+esc(m.id)+'"')+' ':''): '')+btn('Повторить встречу','#create/repeat-'+m.id,'sm'),voteRoom(m))+
  '<div class="grid-2 workspace-layout results-workspace"><div class="stack workspace-sections"><section class="card raised result-highlight '+color+'"><div class="status-line">'+badge(resultTitle,color)+'</div><div class="best-time">'+esc(dateLabel(chosen.date))+'<br>'+time(chosen)+'</div><p>'+esc(summary)+'</p>'+(c?action('Скопировать итог','copy-summary','sm', 'data-id="'+m.id+'"')+(server&&m.shareToken?' '+action('Ссылка на итог','copy-shared-invite','sm','data-id="'+esc(m.id)+'"'):'')+(!server&&m.groupId&&getGroup(m.groupId)?' '+action('Опубликовать итог в чате','share-poll','sm','data-id="'+m.id+'"'):''):!expired&&r.complete&&b.unanimous?action(icon('check',18)+' Подтвердить это время','confirm','primary', 'data-id="'+m.id+'" data-slot="'+b.id+'"'):'')+'</section>'+
  (server?accessRequests(m):'')+(expired?'':!c&&server?serverInvites(m):!c?'<section class="card"><div class="section-title"><h2>Приглашение</h2>'+badge('Без регистрации','mint')+'</div><p class="muted" style="margin-bottom:12px">Скопируйте ссылку в чат. Каждый участник выбирает своё имя.</p><div class="copy-row"><input class="input" id="invite-link" aria-label="Ссылка на приглашение" readonly value="'+esc(url)+'">'+action('Копировать','copy-invite','primary','data-id="'+m.id+'"')+'</div><div class="actions" style="margin-top:13px">'+btn('Открыть как гость',url,'sm')+(m.groupId&&getGroup(m.groupId)?action('Отправить в чат','share-poll','sm','data-id="'+m.id+'"'):'')+'</div><p class="small" style="margin-top:12px">Без сервера голос из другого браузера нужно передать ссылкой на ответ. В этом браузере ответ сразу появится здесь.</p><form id="import-form" data-id="'+m.id+'" class="form-section stack-tight"><label class="field-label" for="response-token">Ответ от друга</label><div class="copy-row"><input class="input" id="response-token" name="token" placeholder="Вставьте ссылку или код ответа" required>'+ '<button class="btn sm" type="submit">Добавить ответ</button></div><div id="import-error" class="error" role="alert"></div></form></section>':'<section class="card"><h2>Следующая встреча</h2><p class="muted" style="margin:9px 0 16px">Сохраните привычный состав и предложите новые даты.</p>'+(m.groupId?btn('Повторить встречу','#create/'+m.groupId,'primary'):btn('Создать новую встречу','#create','primary'))+'</section>')+
  '<section class="card list-panel"><div class="section-title"><h2>Все варианты</h2>'+badge(r.answered+'/'+r.total+' ответов','lav')+'</div><div class="result-list">'+r.slots.map(s=>{
@@ -253,7 +317,7 @@ function invite(token,hostMode=false,chat=null){
  const choices=hostMode?m.votes[m.hostId]||[]:((chat?existing?.votes[selected]:localSaved[selected])||existing?.votes[selected]||m.suggestions?.[selected]||[]);
  const hasSuggestion=selected&&Object.hasOwn(m.suggestions||{},selected);
  const remembered=hostMode?false:(localSaved['remember:'+selected]??existing?.recurring?.[selected]??!!hasSuggestion);
- return '<div class="guest-wrap">'+intro('Приглашение от '+esc(m.host),esc(m.title),'Отметьте все варианты, когда вам удобно. Регистрация не нужна.',chat?btn('← Вернуться в чат','#group/'+chat.groupId,'sm'):'')+'<section class="card raised stack"><div class="status-line">'+badge(m.group||'Разовая встреча','lav')+badge(npeople(m.participants.length),'mint')+'</div>'+(m.note?'<p>'+esc(m.note)+'</p>':'')+'<form id="vote-form" data-token="'+esc(token)+'" data-host="'+(hostMode?'1':'0')+'" '+(chat?'data-chat-group="'+esc(chat.groupId)+'"':'')+' class="stack"><div class="field"><label for="participant">Кто вы?</label><select required name="participant" id="participant" '+(hostMode||chat?'disabled':'')+'><option value="">Выберите своё имя</option>'+people.map(p=>'<option value="'+p.id+'" '+(p.id===selected?'selected':'')+'>'+esc(p.name)+'</option>').join('')+'</select></div><fieldset><legend>Когда вы свободны?</legend><p class="small">Время указано в часовом поясе '+esc(m.zone)+'. Можно отметить несколько вариантов или ни одного.</p><div id="suggestion-note" class="hint" '+(hasSuggestion?'':'hidden')+'>Подставлены ваши привычные окна. Проверьте и подтвердите или измените их.</div><div class="vote-list">'+m.slots.map(s=>voteOption(s,m.zone,choices)).join('')+'</div></fieldset><div class="hint">Если не можете ни в одно из предложенных окон, оставьте все варианты пустыми.</div>'+(!hostMode&&m.group?'<label class="check"><input type="checkbox" id="remember-window" '+(remembered?'checked':'')+'> <span>Запомнить мои обычные окна для будущих встреч этой компании. Ритм предложит их в следующий раз, но не отправит ответ без меня.</span></label>':'')+'<div class="error" id="vote-error" role="alert"></div><button class="btn primary block" type="submit">Сохранить ответ</button></form></section><p class="small" style="margin:17px 0;text-align:center">'+(server?'Название ваших личных дел не требуется. Ответ сохранится на сервере.':'Название ваших личных дел не требуется. В прототипе ответы не отправляются на сервер.')+'</p></div>'
+ return '<div class="guest-wrap">'+intro('Приглашение от '+esc(m.host),esc(m.title),'Отметьте все варианты, когда вам удобно. Регистрация не нужна.',chat?btn('← Вернуться в чат','#group/'+chat.groupId,'sm'):'')+'<section class="card raised stack"><div class="status-line">'+badge(m.group||'Разовая встреча','lav')+badge(npeople(m.participants.length),'mint')+'</div>'+(m.note?'<p>'+esc(m.note)+'</p>':'')+'<form id="vote-form" data-token="'+esc(token)+'" data-host="'+(hostMode?'1':'0')+'" '+(chat?'data-chat-group="'+esc(chat.groupId)+'"':'')+' class="stack"><div class="field"><label for="participant">Кто вы?</label><select required name="participant" id="participant" '+(hostMode||chat?'disabled':'')+'><option value="">Выберите своё имя</option>'+people.map(p=>'<option value="'+p.id+'" '+(p.id===selected?'selected':'')+'>'+esc(p.name)+'</option>').join('')+'</select></div><fieldset><legend>Когда вы свободны?</legend><p class="small">Время указано в часовом поясе '+esc(m.zone)+'. Можно отметить несколько вариантов или ни одного.</p><div id="suggestion-note" class="hint" '+(hasSuggestion?'':'hidden')+'>Подставлены ваши привычные окна. Проверьте и подтвердите или измените их.</div><div class="vote-list">'+m.slots.map(s=>voteOption(s,m.zone,choices)).join('')+'</div></fieldset><div class="hint">Если не можете ни в одно из предложенных окон, оставьте все варианты пустыми.</div>'+(!hostMode&&m.group?'<label class="check"><input type="checkbox" id="remember-window" '+(remembered?'checked':'')+'> <span>Запомнить мои обычные окна для будущих встреч этой компании. Ритм предложит их в следующий раз, но не отправит ответ без меня.</span></label>':'')+'<div class="error" id="vote-error" role="alert"></div><button class="btn primary block" type="submit">Готово</button></form></section><p class="small" style="margin:17px 0;text-align:center">'+(server?'Название ваших личных дел не требуется. Ответ сохранится на сервере.':'Название ваших личных дел не требуется. В прототипе ответы не отправляются на сервер.')+'</p></div>'
 }
 function receipt(){
  if(!guestReceipt)return fallback('Сначала отметьте удобное время в приглашении.');
@@ -273,7 +337,7 @@ function voteOption(slot,zone,choices){
  const past=(slot.startAt||zone===M.zone())&&!M.upcoming(slot);
  const label=past?'Время прошло':'<span class="not-picked">Выбрать</span><span class="picked">Выбрано</span>';
  return '<label class="vote-option"><input type="checkbox" name="choice" value="'+esc(slot.id)+'" '+
-   (choices.includes(slot.id)?'checked ':'')+(past?'disabled':'')+'><span><strong>'+esc(dateLabel(slot.date))+'</strong>'+
+   (choices.includes(slot.id)?'checked ':'')+(past?'disabled':'')+'><span><strong>'+esc(slot.date===M.today()&&zone===M.zone()?'Сегодня':slot.date===M.datePlus(M.today(),1)&&zone===M.zone()?'Завтра':dateLabel(slot.date))+'</strong>'+
    '<span class="small">'+esc(time(slot))+'</span>'+(adjusted?'<span class="small">У вас: '+esc(adjusted)+'</span>':'')+
    (past?'<span class="visually-hidden">Время прошло</span>':'')+'</span><span class="badge neutral vote-label" aria-hidden="true">'+label+'</span></label>'
 }
@@ -425,10 +489,10 @@ function joinPage(token){
  if(joinData?.kind==='account')return '<div class="guest-wrap"><section class="card stack"><h2>Открываем вашу встречу…</h2>'+btn('Мои встречи','#meetings','sm')+'</section></div>';
  if(joinLoading)return '<div class="guest-wrap"><section class="card stack"><h2>Открываем приглашение…</h2><p class="muted">Проверяем доступ.</p></section></div>';
  if(joinError||!joinData)return '<div class="guest-wrap stack"><section class="card stack"><h2>Не удалось открыть приглашение</h2><p>'+esc(joinError||'Ссылка недействительна.')+'</p>'+action('Повторить','server-join-retry','primary')+btn('На главную','#home','sm')+'</section></div>';
- const m=joinData,head=intro('Приглашение от '+esc(m.host),esc(m.title),m.confirmed?'Время встречи согласовано.':'Одна ссылка для всей компании. Выберите своё имя, чтобы отметить удобное время.');
+ const m=joinData,head=intro('Приглашение от '+esc(m.host),esc(m.title),m.confirmed?'Время встречи согласовано.':'Выберите своё имя. Оно закрепится за этим браузером.');
  if(m.confirmed)return '<div class="guest-wrap server-guest">'+head+'<section class="card mint stack"><h2>Встреча подтверждена</h2><div class="best-time">'+esc(dateLabel(m.confirmed.date)+' · '+time(m.confirmed))+'</div><p>Часовой пояс: '+esc(m.zone)+'</p>'+(viewerTime(m.confirmed,m.zone)?'<p><strong>У вас: '+esc(viewerTime(m.confirmed,m.zone))+'</strong></p>':'')+btn('На главную','#home','primary')+'</section></div>';
  const available=m.participants.filter(p=>p.available).length;
- return '<div class="guest-wrap server-guest">'+head+'<section class="card stack"><div class="section-title"><h2>Как вас зовут?</h2>'+badge(m.answered+' / '+m.total+' ответили','mint')+'</div>'+(m.group?badge(m.group,'lav'):'')+(available?'<form id="server-join-form" class="stack"><div class="field"><label for="shared-participant">Ваше имя</label><select id="shared-participant" name="participant" required><option value="">Выберите себя из списка</option>'+m.participants.map(p=>'<option value="'+esc(p.id)+'" '+(p.available?'':'disabled')+'>'+esc(p.name+(p.available?'':p.registered?' — в аккаунте':p.answered?' — ответил':' — имя занято'))+'</option>').join('')+'</select></div><p class="small">Имя будет закреплено за этим браузером. Если выбрали неверное имя или не нашли себя, попросите организатора помочь.</p><p id="server-join-error" class="error" role="alert"></p><button class="btn primary block" type="submit">Продолжить к голосованию</button></form>':'<p class="muted">Все имена уже заняты или на них ответили. Попросите организатора прислать персональное приглашение.</p>')+'<div class="actions">'+action('Обновить список','server-join-retry','quiet sm')+action('У меня есть аккаунт','join-login','quiet sm')+btn('На главную','#home','quiet sm')+'</div></section></div>';
+ return '<div class="guest-wrap server-guest">'+head+'<section class="card stack"><div class="section-title"><h2>Как вас зовут?</h2>'+badge(m.answered+' / '+m.total+' ответили','mint')+'</div>'+(m.group?badge(m.group,'lav'):'')+(available?'<form id="server-join-form" class="stack">'+(available<=8?'<div class="quick-names">'+m.participants.filter(p=>p.available).map(p=>action(esc(p.name),'pick-name','','data-person="'+esc(p.id)+'"')).join('')+'</div>':'')+'<div class="field" '+(available<=8?'hidden':'')+'><label for="shared-participant">Ваше имя</label><select id="shared-participant" name="participant" required><option value="">Выберите себя из списка</option>'+m.participants.map(p=>'<option value="'+esc(p.id)+'" '+(p.available?'':'disabled')+'>'+esc(p.name+(p.available?'':p.registered?' — в аккаунте':p.answered?' — ответил':' — имя занято'))+'</option>').join('')+'</select></div><p class="small">Нет вашего имени? Свяжитесь с организатором.</p><p id="server-join-error" class="error" role="alert"></p><button class="btn primary block" type="submit" '+(available<=8?'hidden':'')+'>Продолжить к голосованию</button></form>':'<p class="muted">Все имена уже заняты или на них ответили. Попросите организатора прислать персональное приглашение.</p>')+'<div class="actions">'+action('Обновить список','server-join-retry','quiet sm')+action('У меня есть аккаунт','join-login','quiet sm')+btn('На главную','#home','quiet sm')+'</div></section></div>';
 }
 function signedInvitePage(m){
  const match=m.kind==='account-match',pending=m.decision==='pending',declined=m.decision==='declined';
@@ -473,7 +537,7 @@ function guestPage(token){
  if(M.expired(m))return '<div class="guest-wrap server-guest">'+intro('Приглашение от '+esc(m.host),esc(m.title),'Все варианты времени прошли. Попросите организатора предложить новые даты.')+guestResults(m)+btn('На главную','#home','sm')+'</div>';
  const head=intro('Приглашение от '+esc(m.host),esc(m.title),confirmed?'Время встречи согласовано.':'Отметьте все варианты, когда вам удобно. Регистрация не нужна.');
  if(confirmed)return '<div class="guest-wrap server-guest">'+head+'<section class="card mint stack"><h2>Встреча подтверждена</h2><div class="best-time">'+esc(dateLabel(confirmed.date)+' · '+time(confirmed))+'</div><p>Часовой пояс: '+esc(m.zone)+'</p>'+(viewerTime(confirmed,m.zone)?'<p><strong>У вас: '+esc(viewerTime(confirmed,m.zone))+'</strong></p>':'')+btn('На главную','#home','primary')+'</section>'+(m.results?guestResults(m):'')+'</div>';
- return '<div class="guest-wrap server-guest">'+head+'<section class="card raised stack"><div class="server-guest-name">'+ava(m.participant)+'<div><strong>'+esc(m.participant.name)+'</strong><div class="small">'+(route().view==='join'?'Имя закреплено за этим браузером':'Ваше персональное приглашение')+'</div></div></div>'+(m.group?badge(m.group,'lav'):'')+(m.note?'<p>'+esc(m.note)+'</p>':'')+(m.suggested?'<div class="hint">Подставили ваши привычные окна. Проверьте и подтвердите или измените их.</div>':'')+(m.answered?'<div class="server-guest-status" role="status">'+(guestSaved?'Ответ сохранён! Организатор уже видит его.':'Вы уже ответили. Можно изменить свой голос.')+'</div>':'')+'<form id="server-guest-form" class="stack"><fieldset><legend>Когда вы свободны?</legend><p class="small">Часовой пояс встречи: '+esc(m.zone)+'. Отметьте все удобные варианты или ни одного.</p><div class="vote-list">'+m.slots.map(s=>voteOption(s,m.zone,m.choices)).join('')+'</div></fieldset>'+(m.group?'<label class="check"><input type="checkbox" id="server-remember" '+(m.remember?'checked':'')+'> <span>Запомнить мои привычные окна для компании.</span></label>':'')+'<p class="error" id="server-guest-error" role="alert"></p><button class="btn primary block" type="submit">Сохранить ответ</button></form></section>'+guestNext(m)+'</div>'
+ return '<div class="guest-wrap server-guest">'+head+'<section class="card raised stack"><div class="server-guest-name">'+ava(m.participant)+'<div><strong>'+esc(m.participant.name)+'</strong><div class="small">'+(route().view==='join'?'Имя закреплено за этим браузером':'Ваше персональное приглашение')+'</div></div></div>'+(m.group?badge(m.group,'lav'):'')+(m.note?'<p>'+esc(m.note)+'</p>':'')+(m.suggested?'<div class="hint">Подставили ваши привычные окна. Проверьте и подтвердите или измените их.</div>':'')+(m.answered?'<div class="server-guest-status" role="status">'+(guestSaved?'Ответ сохранён! Организатор уже видит его.':'Вы уже ответили. Можно изменить свой голос.')+'</div>':'')+'<form id="server-guest-form" class="stack"><fieldset><legend>Когда вы свободны?</legend><p class="small">Часовой пояс встречи: '+esc(m.zone)+'. Отметьте все удобные варианты или ни одного.</p><div class="vote-list">'+m.slots.map(s=>voteOption(s,m.zone,m.choices)).join('')+'</div></fieldset>'+(m.group?'<label class="check"><input type="checkbox" id="server-remember" '+(m.remember?'checked':'')+'> <span>Запомнить мои привычные окна для компании.</span></label>':'')+'<p class="error" id="server-guest-error" role="alert"></p><button class="btn primary block" type="submit">Готово</button></form></section>'+guestNext(m)+'</div>'
 }
 async function loadGuest(token,{quiet=false}={}){
  const seq=++guestSeq;if(!quiet){guestLoading=true;guestError='';}
@@ -576,7 +640,32 @@ app.addEventListener('click',async e=>{
  const name=el.dataset.action,m=getMeeting(el.dataset.id);
  try{
  switch(name){
- case 'camp-players-page':{const g=getGroup(el.dataset.group),p=Number(el.dataset.page);if(g&&Number.isInteger(p)&&p>=0&&route().arg===g.id){campPages.set(g.id,p);render()}break}
+ case 'quick-share':{
+  if(!m||m.memberOnly||server&&!m.shareToken)break;
+  try{await navigator.share({title:m.title,text:m.host+' приглашает вас · '+m.title,url:server?fullUrl('#join/'+m.shareToken):invitation(m)})}
+  catch(error){if(error.name!=='AbortError')notify('info',{title:'Скопируйте ссылку и отправьте её в чат'})}
+  break;
+ }
+ case 'pick-name':{
+  const form=el.form;if(form.dataset.submitting==='true')break;
+  form.elements.participant.value=el.dataset.person;form.requestSubmit();break
+ }
+ case 'quick-plan':{
+  const input=document.querySelector('#title'),custom=Number(el.dataset.index)===3;
+  if(!input.closest('[hidden]'))draft.customTitle=input.value;
+  input.value=custom?draft.customTitle||'':plans[Number(el.dataset.index)];
+  document.querySelector('#custom-plan').hidden=!custom;
+  for(const item of el.parentNode.children)item.setAttribute('aria-pressed',String(item===el));
+  if(custom)input.focus();
+  break
+ }
+ case 'quick-time':{
+  draft.period=el.dataset.period;draft.slots=M.quickSlots(draft.period);
+  for(const item of el.parentNode.children)item.setAttribute('aria-pressed',String(item===el));
+  const times=document.querySelector('#quick-times');times.innerHTML=slotSummary();window.RitmMotion?.reveal(times);break
+ }
+ case 'quick-details':syncDraft();draft.quick=false;render();break;
+ case 'camp-players-page':{const id=el.dataset.group,p=Number(el.dataset.page);if(Number.isInteger(p)&&p>=0&&[route().arg,'poll-'+route().arg].includes(id)){campPages.set(id,p);render()}break}
  case 'avatar-select':{
   if(!server||!account||!avatarKnown(el.dataset.avatarId)||el.dataset.avatarId===account.avatarId)break;
   const panel=el.closest('[data-avatar-wardrobe]'),id=el.dataset.avatarId;if(!panel||panel.dataset.saving==='true')break;
@@ -695,7 +784,7 @@ app.addEventListener('submit',async e=>{
  }
  if(f.id==='create-form'){
   try{syncDraft();const guests=draft.guests.split(/[,;\n]+/).map(x=>x.trim()).filter(Boolean);
-   if(server){f.dataset.submitting='true';const submit=f.querySelector('[type=submit]');submit.disabled=true;busy++;try{const m=await B.create({...draft,guests,zone:M.zone()});await loadWorkspace();draft=null;navigate('#results/'+m.id);notify('meeting.created',{meeting:m.title,total:m.participants.length})}finally{busy--;delete f.dataset.submitting;submit.disabled=false}return}
+   if(server){f.dataset.submitting='true';const submit=f.querySelector('[type=submit]');submit.disabled=true;busy++;try{const m=await B.create({title:draft.title,groupId:draft.groupId,group:draft.group,identityRequired:draft.identityRequired,note:draft.note,slots:draft.slots,guests,zone:M.zone()});await loadWorkspace();draft=null;navigate('#results/'+m.id);notify('meeting.created',{meeting:m.title,total:m.participants.length})}finally{busy--;delete f.dataset.submitting;submit.disabled=false}return}
    const m=M.makeMeeting({...draft,guests});M.applyPreferences(m,getGroup(draft.groupId));state.meetings.unshift(m);M.remember(state,m);if(!save())return;draft=null;navigate('#results/'+m.id);notify('meeting.created',{meeting:m.title,total:m.participants.length})}
   catch(err){f.querySelector('#form-error').textContent=err.message;notify('error',{title:'Не удалось создать встречу',message:err.message})}
  }else if(f.id==='vote-form'){
@@ -716,6 +805,13 @@ app.addEventListener('submit',async e=>{
  }
 });
 document.querySelector('.skip').addEventListener('click',e=>{e.preventDefault();const main=document.querySelector('#main');main.tabIndex=-1;main.focus();main.scrollIntoView()});
+app.addEventListener('change',e=>{
+ if(e.target.id!=='quick-group'||!draft?.quick)return;
+ if(!draft.groupId)draft.looseGuests=document.querySelector('#guests').value;
+ const group=getGroup(e.target.value);
+ draft.groupId=group?.id||null;draft.group=group?.name||'';
+ document.querySelector('#guests').value=group?group.guests.join(', '):draft.looseGuests||'';
+});
 window.addEventListener('hashchange',animateRoute);
 document.addEventListener('ritm:motion',()=>{
  const button=document.querySelector('[data-action=motion]');

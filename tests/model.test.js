@@ -58,4 +58,11 @@ test('past choices cannot be confirmed, server timestamps take priority',()=>{
  m.slots[0].startAt='2099-01-01T00:00:00Z';assert(!M.expired(m));
  assert(!M.upcoming(m.slots[0],Date.parse(m.slots[0].startAt)));
 });
+test('quick dates include the current weekend only while there is future time',()=>{
+ const at=t=>M.quickSlots('weekend',new Date(t));
+ assert.deepEqual(at('2030-01-05T19:00').map(s=>s.start),['20:00','17:00']);
+ assert.deepEqual(at('2030-01-06T16:00').map(s=>s.date),['2030-01-06']);
+ assert.equal(at('2030-01-06T17:00')[0].date,'2030-01-12');
+ assert.equal(M.quickSlots('evening',new Date('2030-12-31T20:01'))[0].date,'2031-01-01');
+});
 console.log(tests+' tests passed');

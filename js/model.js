@@ -32,6 +32,19 @@
   function names(raw){const list=(Array.isArray(raw)?raw:[]).map(x=>clean(x,40)).filter(Boolean);if(list.length<1||list.length>15)throw Error('Укажите от 1 до 15 гостей.');if(new Set(list.map(x=>x.toLowerCase())).size!==list.length)throw Error('Имена гостей должны отличаться.');return list}
   const upcoming=(s,now=Date.now())=>Date.parse(s.startAt||s.date+'T'+s.start)>now;
   const expired=m=>!m.confirmed&&(m.expired===true||!m.slots.some(s=>upcoming(s)));
+  function quickSlots(period,now=new Date()){
+    const day=dayString(now),weekend=period==='weekend';
+    const offset=weekend?(now.getDay()===0?-1:6-now.getDay()):0;
+    const schedule=weekend?[[0,18],[0,20],[1,17],[7,18],[7,20],[8,17]]:[[0,20],[1,20],[2,20],[3,20]];
+    const slots=[];
+    for(const [delta,hour] of schedule){
+      if(weekend&&delta===7&&slots.length)break;
+      const slot={date:datePlus(day,offset+delta),start:hour+':00',end:(hour+1)+':30'};
+      if(upcoming(slot,+now))slots.push(slot);
+      if(slots.length===3)break;
+    }
+    return slots;
+  }
   function weekendSlots(slots,from=today()){
     const sat=datePlus(from,(6-new Date(from+'T12:00:00').getDay()+7)%7||7);
     const candidates=[{date:sat,start:'18:00',end:'19:30'},{date:sat,start:'20:00',end:'21:30'},{date:datePlus(sat,1),start:'19:30',end:'21:00'}];
@@ -163,6 +176,6 @@
     respond(m,m.participants[1].id,[a.id,b.id]);respond(m,m.participants[2].id,[b.id,c.id]);respond(m,m.participants[3].id,[b.id]);
     state.meetings.unshift(m);remember(state,m);return state
   }
-  root.RitmModel={upcoming,expired,weekendSlots,KEY,id,clean,today,datePlus,zone,encode,decode,sortSlots,validateSlots,makeMeeting,publicMeeting,validateInvite,read,write,respond,rank,ballot,importBallot,confirm,remember,addCompanyGuest,updatePreference,applyPreferences,repeat,seed,empty};
+  root.RitmModel={upcoming,expired,quickSlots,weekendSlots,KEY,id,clean,today,datePlus,zone,encode,decode,sortSlots,validateSlots,makeMeeting,publicMeeting,validateInvite,read,write,respond,rank,ballot,importBallot,confirm,remember,addCompanyGuest,updatePreference,applyPreferences,repeat,seed,empty};
   if(typeof module!=='undefined')module.exports=root.RitmModel;
 })(globalThis);

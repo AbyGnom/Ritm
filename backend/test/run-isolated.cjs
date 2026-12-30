@@ -94,7 +94,7 @@ async function main(){
     run(node,[require.resolve('prisma/build/index.js'),'migrate','deploy']);
     const browser=process.argv[2]==='--browser';
     const filters=process.argv.slice(browser?3:2);
-    const candidates=browser?['company-camp-server.cjs','avatar-wardrobe-visual.cjs']:
+    const candidates=browser?['company-camp-server.cjs','avatar-wardrobe-visual.cjs','quick-meeting.cjs']:
       fs.readdirSync(path.join(cwd,'test')).filter(file=>file.endsWith('.test.cjs'));
     const files=candidates.filter(file=>!filters.length||filters.some(filter=>file.includes(filter)));
     if(!files.length)throw Error('No matching tests');
