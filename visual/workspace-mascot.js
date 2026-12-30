@@ -1,3 +1,4 @@
+import {createPostOffice} from './post-office.js';
 import * as T from 'three';
 import {createMascot} from './mascot.js';
 import {createCampfire,sipAmount,CAMP_CUP} from './campfire.js';
@@ -117,7 +118,19 @@ export function createWorkspaceMascot(){
  try{if(new URLSearchParams(location.search).get('render')!=='cpu'){renderer=new T.WebGLRenderer({canvas,alpha:true,antialias:true,powerPreference:'high-performance'});renderer.setClearColor(0,0);renderer.outputColorSpace=T.SRGBColorSpace;renderer.toneMapping=T.ACESFilmicToneMapping;renderer.toneMappingExposure=.98;renderer.setPixelRatio(Math.min(1.3,devicePixelRatio||1))}}catch{}
  if(!renderer){const replacement=canvas.cloneNode();canvas.replaceWith(replacement);canvas=replacement;ctx=canvas.getContext('2d')}
  let furniture=null,campScene=null,sceneClock=0,campClock=0,propStart=null,headRest=null,campLip=null,bleed=0,bleedX=0;
- const room=mode==='campfire-room',camp=(mode==='campfire'||room)&&!!renderer,rest=(mode==='lounge'||camp)&&!!renderer,scaleFor=(hh,hw)=>Math.min(hh*(camp?1.12:rest?1.00:1.30),hw*(room?.49:camp?.70:rest?.65:1.55),camp?2.45:2.72);
+ const mail=mode==='post-office'&&renderer?createPostOffice(scene):null;
+ let mailYaw=0;
+ if(mail){
+  furniture=mail.group;
+  camera.position.y=.95;camera.lookAt(0,0,0);
+ }
+ function updateMail(dt){
+  if(!mail)return;
+  const privacy=document.activeElement?.matches('#server-auth-form input[type=password],#external-code');
+  mailYaw=mail.update(sceneClock,dt,enabled(),privacy);
+  host.dataset.mailPose=privacy?'private':'welcome';
+ }
+ const room=mode==='campfire-room',camp=(mode==='campfire'||room)&&!!renderer,rest=(mode==='lounge'||camp)&&!!renderer,scaleFor=(hh,hw)=>mail?Math.min(hh*1.31,hw*1.12,3.3):Math.min(hh*(camp?1.12:rest?1.00:1.30),hw*(room?.49:camp?.70:rest?.65:1.55),camp?2.45:2.72);
  if(camp){camera.position.y=room?.85:-.28;camera.lookAt(0,-.28,0)}
  const options={hookChair:rest,kind:rest?'seat':'stand',pose:rest?'Sit':'Idle',scale:scaleFor,
   get pool(){
@@ -129,8 +142,8 @@ export function createWorkspaceMascot(){
     default:return ['RubBelly','Sway','ScratchHead']
    }
   },
-  station:s=>rest?{kind:'seat',x:CHAIR_X*s,y:CHAIR_SUPPORT*s,z:CHAIR_Z*s}:{kind:'stand',x:0,y:-.50*s,z:0},
-  restTransform(actor){if(rest)actor.rotation.set(0,CHAIR_YAW,0,'YXZ')},
+  station:s=>rest?{kind:'seat',x:CHAIR_X*s,y:CHAIR_SUPPORT*s,z:CHAIR_Z*s}:{kind:'stand',x:mail?-.258*s:0,y:-.50*s,z:0},
+  restTransform(actor){if(mail)actor.rotation.set(0,mailYaw,0,'YXZ');else if(rest)actor.rotation.set(0,CHAIR_YAW,0,'YXZ')},
   decorate(model,actor){if(rest){props=makeProps(model,actor,camp)}},
   poseProps(model,actor,state,t,hook,phase='',u=0){
    if(!props)return;
@@ -257,10 +270,10 @@ export function createWorkspaceMascot(){
   if(camp&&!furniture){campScene=createCampfire(scene,()=>{if(!dead){host.dataset.pudgeReady=campScene?.pudge?.ready?'true':'false';draw();request()}},room);furniture=campScene.group;host.dataset.campReady='true';if(room){try{campScene.setOccupants(JSON.parse(host.dataset.avatarSeats||'[]'))}catch{}}}
   if(rest&&renderer&&!furniture){furniture=lounge(scene,1);furniture.addEventListener('palm-ready',()=>{if(!dead){host.dataset.palmReady='true';draw();request()}})}
   if(furniture){const hh=Math.tan(camera.fov*Math.PI/360)*camera.position.z;furniture.scale.setScalar(scaleFor(hh,hh*camera.aspect))}
-  stamp=0;mascot.update(0,0,0,enabled(),w<220);draw();positionInvites();request()
+  stamp=0;updateMail(0);mascot.update(0,0,0,enabled(),w<220);draw();positionInvites();request()
  }
- function tick(now){raf=0;if(dead||!visible||document.hidden||hookDriving)return;host.dataset.workspaceFrames=String((Number(host.dataset.workspaceFrames)||0)+1);const dt=stamp?Math.min(.08,(now-stamp)/1000):0;stamp=now;if(enabled()){sceneClock+=dt;if(camp)campClock+=dt}mascot.update(0,0,dt,enabled(),w<220);draw();if(enabled())request()}
- function greet(){if(camp){if(enabled()&&!hookDriving&&sipAmount(campClock)<.01){campClock=Math.floor(campClock/8)*8+1.6;request()}return}if(mascot.click(enabled()))request()}
+ function tick(now){raf=0;if(dead||!visible||document.hidden||hookDriving)return;host.dataset.workspaceFrames=String((Number(host.dataset.workspaceFrames)||0)+1);const dt=stamp?Math.min(.08,(now-stamp)/1000):0;stamp=now;if(enabled()){sceneClock+=dt;if(camp)campClock+=dt}updateMail(dt);mascot.update(0,0,dt,enabled(),w<220);draw();if(enabled())request()}
+ function greet(){if(mail&&enabled())mail.send(sceneClock);if(camp){if(enabled()&&!hookDriving&&sipAmount(campClock)<.01){campClock=Math.floor(campClock/8)*8+1.6;request()}return}if(mascot.click(enabled()))request()}
  function motion(){stamp=0;if(camp&&!enabled())campClock=0;request()}
  function ready(){fit()}
  function positionInvites(){
@@ -273,6 +286,7 @@ export function createWorkspaceMascot(){
  function screen(p){const q=p.clone().project(camera),r=canvas.getBoundingClientRect();return {x:r.left+(q.x+1)*r.width*.5,y:r.top+(1-q.y)*r.height*.5}}
  const ro=new ResizeObserver(fit);ro.observe(button);
  const io=new IntersectionObserver(es=>{visible=es[0].isIntersecting;stamp=0;if(visible)request();else{cancelAnimationFrame(raf);raf=0}},{threshold:.05});io.observe(button);
+ if(mail){document.addEventListener('focusin',request);document.addEventListener('focusout',request)}
  button.addEventListener('click',greet);owner.addEventListener('ritm:mascot-ready',ready);if(!renderer)document.addEventListener('ritm:mascot-asset',ready);document.addEventListener('ritm:motion',motion);document.addEventListener('visibilitychange',motion);
  canvas.addEventListener('webglcontextlost',e=>{e.preventDefault();mascot.contextLost();cancelAnimationFrame(raf);raf=0;host.dataset.mascotRenderer='context-lost'});
  function beginHook(){
@@ -294,5 +308,5 @@ export function createWorkspaceMascot(){
  return {theme:request,beginHook,rebind(){
   const target=document.querySelector('[data-workspace-boss]');if(!target||target.dataset.workspaceBoss!==mode||target.dataset.companyId!==owner.dataset.companyId)return false;
   if(target===host)return true;if(room){owner.dataset.avatarSeats=target.dataset.avatarSeats||'[]';try{campScene?.setOccupants(JSON.parse(owner.dataset.avatarSeats))}catch{}const next=target.querySelector('.camp-seat-controls'),old=owner.querySelector('.camp-seat-controls');if(next&&old)old.replaceWith(next);else if(next)owner.append(next);else old?.remove();const pages=target.querySelector('.camp-avatar-pages'),oldPages=owner.querySelector('.camp-avatar-pages');if(pages&&oldPages)oldPages.replaceWith(pages);else if(pages)owner.append(pages);else oldPages?.remove()}target.replaceWith(owner);host=owner;if(!hookDriving)fit();return true
- },destroy(){dead=true;cancelAnimationFrame(raf);ro.disconnect();io.disconnect();button.removeEventListener('click',greet);owner.removeEventListener('ritm:mascot-ready',ready);document.removeEventListener('ritm:mascot-asset',ready);document.removeEventListener('ritm:motion',motion);document.removeEventListener('visibilitychange',motion);if(furniture)furniture.userData.disposed=true;campScene?.destroy();mascot.destroy();scene.traverse(o=>{if(o.isMesh){o.geometry?.dispose();o.material?.dispose()}if(o.isSprite){o.material?.map?.dispose();o.material?.dispose()}});renderer?.dispose()}}
+ },destroy(){dead=true;if(mail){document.removeEventListener('focusin',request);document.removeEventListener('focusout',request)}cancelAnimationFrame(raf);ro.disconnect();io.disconnect();button.removeEventListener('click',greet);owner.removeEventListener('ritm:mascot-ready',ready);document.removeEventListener('ritm:mascot-asset',ready);document.removeEventListener('ritm:motion',motion);document.removeEventListener('visibilitychange',motion);if(furniture)furniture.userData.disposed=true;campScene?.destroy();mascot.destroy();scene.traverse(o=>{if(o.isMesh){o.geometry?.dispose();o.material?.dispose()}if(o.isSprite){o.material?.map?.dispose();o.material?.dispose()}});renderer?.dispose()}}
 }

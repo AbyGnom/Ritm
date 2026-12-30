@@ -238,3 +238,4 @@ body[data-view=results] .camp-member-label {margin-top:-14px}
 #main .quick-form button:disabled{opacity:.6;cursor:default}
 .integration-panel .integration-name p{overflow-wrap:anywhere;line-height:1.45}
 @media(max-width:480px){#main .quick-summary .quick-submit{min-width:0;width:100%}}
+@media(min-width:651px){.server-auth .workspace-boss[data-workspace-boss=post-office] .workspace-boss-stage{height:210px!important}}
