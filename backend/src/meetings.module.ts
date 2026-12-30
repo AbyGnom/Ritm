@@ -164,7 +164,17 @@ export class MeetingsService {
       const company=await tx.company.findFirst({where:{id:input.groupId,ownerId:user.id}});
       if(!company)throw new NotFoundException('Компания не найдена.');companyId=company.id;
     }else if(input.group){
-      const company=await tx.company.upsert({where:{ownerId_nameKey:{ownerId:user.id,nameKey:nameKey(input.group)}},create:{ownerId:user.id,name:input.group,nameKey:nameKey(input.group)},update:{}});
+      // Prisma can emulate a compound-key upsert with SELECT + INSERT when the
+      // update is empty. Concurrent first creation of a company then races
+      // and the loser gets P2002. Native PostgreSQL upsert is one atomic
+      // statement; its conflicting-row lock follows the existing order
+      // (Company before members/meetings), without locking unrelated groups.
+      const groupKey=nameKey(input.group);
+      const [company]=await tx.$queryRaw<{id:string}[]>`
+        INSERT INTO "Company" ("id","ownerId","name","nameKey")
+        VALUES (${randomUUID()}::uuid,${user.id}::uuid,${input.group},${groupKey})
+        ON CONFLICT ("ownerId","nameKey") DO UPDATE SET "nameKey"=EXCLUDED."nameKey"
+        RETURNING "id"`;
       companyId=company.id;
     }
     if(companyId){const locked=await tx.$queryRaw<{id:string}[]>`SELECT id FROM "Company" WHERE id=${companyId}::uuid FOR UPDATE`;if(!locked.length)throw new NotFoundException('Компания больше не существует.');}

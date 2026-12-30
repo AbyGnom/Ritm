@@ -355,3 +355,12 @@ body[data-view=group] .page-intro.with-hero:has([data-workspace-boss=campfire-ro
 body[data-view=account] .server-profile .page-intro{padding:0 0 15px!important;margin-bottom:12px!important}.server-profile .avatar-wardrobe{gap:22px}.server-profile .page-intro .workspace-boss-stage{height:116px!important}@media(max-width:650px){.server-profile .page-intro .workspace-boss-stage{height:105px!important}.wardrobe-stage{height:250px;min-height:250px}.server-profile .avatar-wardrobe{gap:15px}}
 
 .camp-avatar-pages{position:absolute;bottom:2px;right:4px;display:flex;align-items:center;gap:8px;z-index:3}.camp-avatar-pages .btn{min-width:32px;height:32px;padding:4px 8px}
+
+/* Account email verification and recovery use the existing responsive card system. */
+.email-auth-panel{padding:14px;border:1px solid var(--subline);background:var(--soft);min-width:0}
+.email-auth-panel .section-title{gap:8px;flex-wrap:wrap}
+.email-auth-panel .section-title h3{margin:0}
+.email-auth-panel p:empty,.server-auth [role=status]:empty{display:none}
+.email-auth-status{margin:0}
+.email-address{overflow-wrap:anywhere}
+.server-auth-card .email-forgot{justify-self:start}

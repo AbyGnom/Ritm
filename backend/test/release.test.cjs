@@ -5,7 +5,7 @@ test('release preflight rejects invalid environments before connecting',async()=
  const env={NODE_ENV:'production',RITM_PUBLIC_BETA:'1',BETA_SIGNUP_CODE:'disposable-qa',INVITE_SECRET:'a'.repeat(32),
   DATABASE_URL:'postgresql://test@db.invalid/ritm_beta',RENDER_EXTERNAL_URL:'https://test.invalid',DISCORD_OAUTH_CLIENT_ID:'111111111111111111'};
  assert.equal(validateRelease(env).callback,env.RENDER_EXTERNAL_URL+'/api/v1/integrations/discord/callback');
- for(const change of [{PUBLIC_ORIGIN:'http://test.invalid'},{DATABASE_URL:'invalid'},{RITM_ALLOW_E2E:'1'},
+ for(const change of [{PUBLIC_ORIGIN:'http://test.invalid'},{DATABASE_URL:'invalid'},{RITM_ALLOW_E2E:'1'},{RITM_RELEASE_SHA:'bad'},
   {DISCORD_OAUTH_REDIRECT_URI:'http://localhost'},{TELEGRAM_BOT_TOKEN:'CHANGE_ME'},{DISCORD_BOT_TOKEN:'x'.repeat(48)}]){
   assert.throws(()=>validateRelease({...env,...change}));
  }

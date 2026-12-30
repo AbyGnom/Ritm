@@ -30,13 +30,14 @@ async function port() {
   return value;
 }
 async function suite(file,browser=false) {
-  const beta = file==='public-beta.test.cjs', mini = file==='telegram-mini.test.cjs';
+  const beta = file==='public-beta.test.cjs', mini = ['telegram-mini.test.cjs','mini-visual.cjs'].includes(file), mail=['email-auth.test.cjs','email-auth-visual.cjs'].includes(file);
   const httpPort = await port();
   const base = 'http://127.0.0.1:'+httpPort;
   const config = {...env,PORT:String(httpPort),HOST:'127.0.0.1',FRONTEND_DIR:root,
     TEST_BASE_URL:base,RITM_ALLOW_E2E:'1',RITM_TEST_EXPIRE_FIXTURE:'1',INVITE_SECRET:secret(),
     TELEGRAM_BOT_POLLING:'off',NODE_ENV:'test',
     ...(mini?{TELEGRAM_MINI_APP_ENABLED:'1',TELEGRAM_BOT_TOKEN:'123456789:DISPOSABLE_'+secret()}:{}),
+    ...(mail?{RITM_MAIL_DRIVER:'test',RITM_EMAIL_REQUIRED:'1',PUBLIC_ORIGIN:base,RITM_TEST_MAILBOX_PATH:path.join(cwd,file+'.mailbox')}:{ }),
     ...(beta?{NODE_ENV:'production',RITM_PUBLIC_BETA:'1',PUBLIC_ORIGIN:'https://qa.example.test',BETA_SIGNUP_CODE:secret()}:{}),
   };
   console.log('Testing',file);
@@ -79,7 +80,7 @@ async function main(){
     const url=process.env.DATABASE_URL;
     require('@prisma/client');
     if(process.env.DATABASE_URL!==url || process.env.DISCORD_BOT_TOKEN ||
-       process.env.DISCORD_OAUTH_CLIENT_ID || process.env.TELEGRAM_BOT_POLLING!=='off' ||
+       process.env.DISCORD_OAUTH_CLIENT_ID || process.env.RESEND_API_KEY || process.env.TELEGRAM_BOT_POLLING!=='off' ||
        (process.env.TELEGRAM_BOT_TOKEN && !process.env.TELEGRAM_BOT_TOKEN.startsWith('123456789:DISPOSABLE_')))
       throw Error('Unexpected integration or database configuration in QA');
   `);
@@ -94,7 +95,7 @@ async function main(){
     run(node,[require.resolve('prisma/build/index.js'),'migrate','deploy']);
     const browser=process.argv[2]==='--browser';
     const filters=process.argv.slice(browser?3:2);
-    const candidates=browser?['company-camp-server.cjs','avatar-wardrobe-visual.cjs','quick-meeting.cjs']:
+    const candidates=browser?['company-camp-server.cjs','avatar-wardrobe-visual.cjs','quick-meeting.cjs','mini-visual.cjs','email-auth-visual.cjs']:
       fs.readdirSync(path.join(cwd,'test')).filter(file=>file.endsWith('.test.cjs'));
     const files=candidates.filter(file=>!filters.length||filters.some(filter=>file.includes(filter)));
     if(!files.length)throw Error('No matching tests');

@@ -6,6 +6,17 @@ let account=null,authRegister=false,authTarget='#create',workspaceSeq=0,busy=0,s
 let joinRouteToken=null,joinData=null,joinError='',joinLoading=false,joinSeq=0,guestResultsOpen=false,guestPollBusy=false;
 let authExternal=false,integrationStatus={identities:[]},integrationReturn=null;const integrationLinks=new Map();
 let discordReturn=null;
+const mailAvailable=server&&['enabled','required'].includes(B?.emailMode);
+const mailViews=new Set(['verify-email','reset-password','forgot-password']);
+let mailLink=null,mailDone='',mailStatus='';
+// Keep bearer credentials out of page history and never store them in local/session storage.
+// Opening a confirmation link shows an explicit button; scanners cannot redeem by GET.
+function captureMailLink(){
+ if(!server)return;
+ const match=location.hash.match(/^#(verify-email|reset-password)\/(.*)$/);
+ if(match){mailLink={kind:match[1],token:/^[A-Za-z0-9_-]{43}$/.test(match[2])?match[2]:null};mailDone='';mailStatus='';history.replaceState(null,'',location.pathname+location.search+'#'+match[1]);}
+}
+captureMailLink();
 if(server&&location.hash.startsWith('#discord-return?')){
  const q=new URLSearchParams(location.hash.slice('#discord-return?'.length));
  discordReturn={state:q.get('state'),code:q.get('code'),iss:q.get('iss'),error:q.get('error')};
@@ -444,12 +455,35 @@ function avatarWardrobe(user){
  const chosen=avatarKnown(user.avatarId)?user.avatarId:null,preview=chosen||'01';
  return '<section class="card avatar-wardrobe" data-avatar-wardrobe data-preview-avatar="'+preview+'" aria-label="Персонаж"><div class="wardrobe-showcase"><div class="wardrobe-view-head"><span class="small">Ваш персонаж</span><span class="badge '+(chosen?'mint':'neutral')+'" data-avatar-status>'+(chosen?'Выбран':'Не выбран')+'</span></div><div class="wardrobe-stage"><img data-avatar-fallback src="assets/avatars/'+preview+'.webp?v=7-repaired" alt="Предпросмотр персонажа"><canvas data-avatar-canvas aria-label="Объёмный персонаж, перетащите для поворота"></canvas></div><p class="small wardrobe-hint">Поверните персонажа на 360°, перетащив его.</p></div><div class="wardrobe-picker"><div class="wardrobe-heading"><p class="small">Персонаж / стартовые образы</p><h2>Выберите своего героя</h2><p>Этот образ будет отображаться у костра вашей компании.</p></div><div class="wardrobe-options">'+avatarCatalog.map(a=>'<button type="button" class="wardrobe-option" data-action="avatar-select" data-avatar-id="'+a.id+'" aria-pressed="'+(a.id===chosen)+'"><span class="wardrobe-number">'+a.id+'</span><img src="assets/avatars/'+a.id+'.webp?v=7-repaired" alt=""><span class="wardrobe-name">'+esc(a.name)+'</span><span class="wardrobe-selected">'+(a.id===chosen?'Выбран ✓':'Выбрать')+'</span></button>').join('')+'</div><p class="small wardrobe-future">Одежда и аксессуары появятся позже. Все стартовые образы бесплатны.</p><p class="error" data-avatar-error role="alert"></p></div></section>'
 }
+function mailIdentityPanel(){
+ if(!account?.email)return '';
+ if(account.emailVerified)return '<p class="email-auth-status">'+badge('Email подтверждён','mint')+'</p>';
+ if(!mailAvailable)return '<p class="small email-auth-status">Email ещё не подтверждён. Почтовый сервис выключен в этой версии.</p>';
+ return '<section class="email-auth-panel stack-tight"><div class="section-title"><h3>Подтверждение почты</h3>'+badge('Не подтверждён','yellow')+'</div><p class="small">Подтвердите адрес, чтобы восстановить пароль при необходимости.</p><div class="actions">'+action('Отправить письмо','email-resend','sm')+action('Проверить статус','email-check','quiet sm')+'</div><p class="small" role="status">'+esc(mailStatus)+'</p></section>';
+}
+function pendingEmailView(){
+ return '<div class="server-auth">'+intro('','Подтвердите email','Почта нужна для безопасного доступа и восстановления пароля.')+'<section class="card server-auth-card stack"><h2>Проверьте почту</h2><p>Откройте ссылку из письма для <strong class="email-address">'+esc(account?.email)+'</strong>. После подтверждения можно продолжить работу.</p><p class="small">Если письмо не пришло, проверьте спам. Повторный запрос доступен не чаще раза в минуту.</p>'+action('Отправить письмо повторно','email-resend','primary block')+action('Проверить статус','email-check','sm')+'<p class="small" role="status">'+esc(mailStatus)+'</p>'+action('Выйти из аккаунта','server-logout','quiet sm')+'</section></div>';
+}
+function emailActionView(kind){
+ const wrap=(title,body)=>'<div class="server-auth">'+intro('',title,'Безопасность вашего аккаунта')+'<section class="card server-auth-card stack">'+body+'</section></div>';
+ const err='<p class="error" id="mail-action-error" role="alert"></p>';
+ if(!mailAvailable)return wrap('Почтовый сервис недоступен','<p>Почтовый сервис пока не настроен.</p>'+btn('Войти в аккаунт','#account','primary'));
+ if(mailDone===kind){
+  if(kind==='forgot-password')return wrap('Проверьте почту','<p role="status">Если такой подтверждённый адрес есть в Ритме, письмо для восстановления будет отправлено. Проверьте также папку «Спам».</p>'+btn('Вернуться ко входу','#account','primary')+action('Запросить новое письмо','email-forgot','quiet sm'));
+  return wrap(kind==='verify-email'?'Email подтверждён':'Пароль изменён','<p class="server-guest-status" role="status">'+(kind==='verify-email'?'Адрес успешно подтверждён.':'Пароль изменён. Все прежние веб-сессии вашего аккаунта завершены.')+'</p>'+btn(kind==='verify-email'?'К аккаунту':'Войти с новым паролем','#account','primary'));
+ }
+ if(kind==='forgot-password')return wrap('Восстановление пароля','<p>Укажите подтверждённый адрес электронной почты, связанный с вашим аккаунтом.</p><form id="email-reset-request-form" class="stack"><div class="field"><label for="recovery-email">Email</label><input id="recovery-email" name="email" type="email" autocomplete="email" maxlength="254" required></div>'+err+'<button class="btn primary block" type="submit">Получить ссылку</button></form><p class="small">Если email не подтверждён, попробуйте войти через ранее подключённый Telegram или Discord.</p>'+btn('Вернуться ко входу','#account','quiet sm'));
+ if(!mailLink?.token||mailLink.kind!==kind)return wrap('Ссылка недоступна','<p>Откройте ссылку из письма ещё раз или запросите новую.</p>'+btn(kind==='reset-password'?'Запросить восстановление':'Вернуться к аккаунту',kind==='reset-password'?'#forgot-password':'#account','primary'));
+ if(kind==='verify-email')return wrap('Подтверждение email',account?'<p>Подтвердите адрес почты для аккаунта <strong class="email-address">'+esc(account.email||account.name)+'</strong>, только если вы сами зарегистрировались.</p><form id="email-verification-form" class="stack">'+err+'<button class="btn primary block" type="submit">Подтвердить адрес</button></form>'+action('Сменить аккаунт','company-join-switch','quiet sm'):'<p>Для безопасного подтверждения войдите в тот аккаунт, которому принадлежит адрес. После входа вы вернётесь сюда.</p>'+action('Войти','email-link-login','primary block'));
+ return wrap('Новый пароль','<p>Задайте новый пароль не короче 10 символов. Старые веб-сессии этого аккаунта будут завершены.</p><form id="email-reset-password-form" class="stack"><div class="field"><label for="new-password">Новый пароль</label><input id="new-password" name="password" type="password" minlength="10" maxlength="128" autocomplete="new-password" required></div><div class="field"><label for="confirm-password">Повторите пароль</label><input id="confirm-password" name="confirm" type="password" minlength="10" maxlength="128" autocomplete="new-password" required></div>'+err+'<button class="btn primary block" type="submit">Сохранить новый пароль</button></form>'+btn('Отмена','#account','quiet sm'));
+}
 function accountView(){
+ if(account?.emailVerificationRequired)return pendingEmailView();
  if(account){
   const marks=['telegram','discord','steam'].map(id=>'<label class="check profile-platform" data-platform="'+id+'"><span class="platform-symbol" aria-hidden="true">'+platformIcon(id,18)+'</span><span class="profile-platform-name">'+platforms[id]+'</span><input type="checkbox" name="platform" value="'+id+'" '+((account.platforms||[]).includes(id)?'checked':'')+'></label>').join('');
-  return '<div class="server-auth server-profile">'+intro('','Мой аккаунт','Управляйте встречами и компаниями из одного аккаунта.')+avatarWardrobe(account)+'<section class="card server-auth-card profile-card"><div class="profile-account-head">'+ava({name:account.name})+'<div class="profile-account-copy"><h2>'+esc(account.name)+'</h2><p>'+esc(account.email||'Вход через подтверждённый сервис')+'</p></div></div><form id="server-profile-form" class="stack"><div class="field"><label for="profile-bio">О себе</label><textarea id="profile-bio" maxlength="160" placeholder="Например, играю по вечерам">'+esc(account.bio||'')+'</textarea></div><fieldset><legend>Где я общаюсь</legend><p class="small profile-platform-caption">Выберите сервисы, где с вами удобно связаться.</p><div class="profile-platforms">'+marks+'</div><p class="small">Отметки видны участникам компаний, но не подтверждают владение аккаунтом.</p></fieldset><p class="error" id="profile-error" role="alert"></p><button class="btn primary" type="submit">Сохранить профиль</button></form><div class="actions profile-card-footer">'+btn('Мои встречи','#meetings','sm')+action('Выйти','server-logout','quiet sm')+'</div></section>'+integrationsPanel()+'</div>';
+  return '<div class="server-auth server-profile">'+intro('','Мой аккаунт','Управляйте встречами и компаниями из одного аккаунта.')+avatarWardrobe(account)+'<section class="card server-auth-card profile-card"><div class="profile-account-head">'+ava({name:account.name})+'<div class="profile-account-copy"><h2>'+esc(account.name)+'</h2><p>'+esc(account.email||'Вход через подтверждённый сервис')+'</p></div></div>'+mailIdentityPanel()+'<form id="server-profile-form" class="stack"><div class="field"><label for="profile-bio">О себе</label><textarea id="profile-bio" maxlength="160" placeholder="Например, играю по вечерам">'+esc(account.bio||'')+'</textarea></div><fieldset><legend>Где я общаюсь</legend><p class="small profile-platform-caption">Выберите сервисы, где с вами удобно связаться.</p><div class="profile-platforms">'+marks+'</div><p class="small">Отметки видны участникам компаний, но не подтверждают владение аккаунтом.</p></fieldset><p class="error" id="profile-error" role="alert"></p><button class="btn primary" type="submit">Сохранить профиль</button></form><div class="actions profile-card-footer">'+btn('Мои встречи','#meetings','sm')+action('Выйти','server-logout','quiet sm')+'</div></section>'+integrationsPanel()+'</div>';
  }
- return '<div class="server-auth">'+intro('',authExternal?'Вход через бота':authRegister?'Создайте аккаунт':'Войти в Ритм','Организатору нужен аккаунт. Гостям достаточно ссылки на встречу.')+'<section class="card server-auth-card"><div class="server-auth-tabs">'+action('Войти','server-login-mode','sm','aria-pressed="'+(!authRegister&&!authExternal)+'"')+action('Регистрация','server-register-mode','sm','aria-pressed="'+(authRegister&&!authExternal)+'"')+action('Через бота','server-external-mode','sm','aria-pressed="'+authExternal+'"')+'</div><form id="server-auth-form" class="stack">'+(authExternal?'<p class="small">Получите одноразовый код командой /login в Telegram или /ritm login в Discord.</p><div class="field"><label for="external-code">Код входа</label><input id="external-code" name="code" autocomplete="off" maxlength="80" required></div>':(authRegister?'<div class="field"><label for="account-name">Ваше имя</label><input id="account-name" name="name" autocomplete="name" maxlength="40" required></div>':'')+'<div class="field"><label for="account-email">Email</label><input id="account-email" name="email" type="email" autocomplete="email" maxlength="254" required></div>'+(!authExternal&&beta&&authRegister?'<div class="field"><label for="beta-code">Код закрытого теста</label><input id="beta-code" name="betaCode" type="password" autocomplete="off" maxlength="256" required><p class="small">Код выдаёт организатор тестирования.</p></div>':'')+'<div class="field"><label for="account-password">Пароль</label><input id="account-password" name="password" type="password" minlength="10" maxlength="128" autocomplete="'+(authRegister?'new-password':'current-password')+'" required></div>')+'<p class="error" id="account-error" role="alert"></p><button class="btn primary block" type="submit">'+(authRegister?'Создать аккаунт':'Войти')+'</button></form><p class="server-preview-banner">'+(beta?'Закрытый тест. Данные могут быть удалены после тестирования. Email пока не подтверждается; используйте отдельный пароль.':'Отдельная тестовая версия. Не используйте пароль от другого сервиса.')+'</p></section></div>'
+ return '<div class="server-auth">'+intro('',authExternal?'Вход через бота':authRegister?'Создайте аккаунт':'Войти в Ритм','Организатору нужен аккаунт. Гостям достаточно ссылки на встречу.')+'<section class="card server-auth-card"><div class="server-auth-tabs">'+action('Войти','server-login-mode','sm','aria-pressed="'+(!authRegister&&!authExternal)+'"')+action('Регистрация','server-register-mode','sm','aria-pressed="'+(authRegister&&!authExternal)+'"')+action('Через бота','server-external-mode','sm','aria-pressed="'+authExternal+'"')+'</div><form id="server-auth-form" class="stack">'+(authExternal?'<p class="small">Получите одноразовый код командой /login в Telegram или /ritm login в Discord.</p><div class="field"><label for="external-code">Код входа</label><input id="external-code" name="code" autocomplete="off" maxlength="80" required></div>':(authRegister?'<div class="field"><label for="account-name">Ваше имя</label><input id="account-name" name="name" autocomplete="name" maxlength="40" required></div>':'')+'<div class="field"><label for="account-email">Email</label><input id="account-email" name="email" type="email" autocomplete="email" maxlength="254" required></div>'+(!authExternal&&beta&&authRegister?'<div class="field"><label for="beta-code">Код закрытого теста</label><input id="beta-code" name="betaCode" type="password" autocomplete="off" maxlength="256" required><p class="small">Код выдаёт организатор тестирования.</p></div>':'')+'<div class="field"><label for="account-password">Пароль</label><input id="account-password" name="password" type="password" minlength="10" maxlength="128" autocomplete="'+(authRegister?'new-password':'current-password')+'" required></div>')+'<p class="error" id="account-error" role="alert"></p><button class="btn primary block" type="submit">'+(authRegister?'Создать аккаунт':'Войти')+'</button></form>'+(!authRegister&&!authExternal&&mailAvailable?action('Забыли пароль?','email-forgot','quiet sm email-forgot'):'')+'<p class="server-preview-banner">'+(beta?'Закрытый тест. Данные могут быть удалены после тестирования. Используйте отдельный пароль.'+(!mailAvailable?' Почта пока не подтверждается.':''):'Не используйте пароль от другого сервиса.')+'</p></section></div>'
 }
  async function loadCompanyPreview(token){
   companyPreviewLoading=true;companyPreviewError='';
@@ -473,7 +507,7 @@ function accountView(){
  }
  function clearServerSession(){integrationLinks.clear();integrationStatus={identities:[]};window.RitmNotifications?.clear();joinRouteToken=null;joinData=null;joinSeq++;guestRouteToken=null;guestData=null;guestSeq++;window.RitmChat?.clear();companyLinks.clear();noticeInbox={items:[],unread:0,important:[],hasMore:false};noticeHistory=[];noticeMore=false;noticeSeq++;noticeBusy=false;noticeWho=null;noticeSeen.clear()}
  async function loadNotices({toastNew=false}={}){
-  if(!account||noticeBusy)return;
+  if(!account||account.emailVerificationRequired||noticeBusy)return;
   const who=account.id,seq=++noticeSeq;noticeBusy=true;try{
    const next=await B.notices();if(account?.id!==who||seq!==noticeSeq)return;
    const first=noticeWho!==who,old=noticeInbox;noticeWho=who;
@@ -583,7 +617,7 @@ async function loadGuest(token,{quiet=false}={}){
  finally{if(seq===guestSeq&&sameGuestRoute(token)){guestLoading=false;if(!quiet)render()}}
 }
 async function loadWorkspace({notifyChanges=false,repaint=false}={}){
- if(!server||!account)return;const seq=++workspaceSeq,who=account.id;
+ if(!server||!account||account.emailVerificationRequired)return;const seq=++workspaceSeq,who=account.id;
  try{
   const next=await B.workspace();if(seq!==workspaceSeq||account?.id!==who)return;
   if(repaint&&window.RitmChat?.pending)return;
@@ -607,7 +641,7 @@ async function startServer(){
    else if(!account)discordResult={error:'Войдите в аккаунт и снова подключите Discord.'};
    else try{await B.discordOAuthFinish({state:reply.state,code:reply.code,iss:reply.iss});discordResult={ok:true}}catch(e){discordResult={error:e.message}}
   }
-  await refreshIntegrations();if(account){await loadWorkspace();await loadNotices()}serverFailure=''}catch(e){serverFailure=e.message}
+  if(!account?.emailVerificationRequired){await refreshIntegrations();if(account){await loadWorkspace();await loadNotices()}}serverFailure=''}catch(e){serverFailure=e.message}
  serverReady=true;render();
  if(discordResult?.ok)successToast('Discord подключён');else if(discordResult?.error)notify('error',{message:discordResult.error});
 }
@@ -615,6 +649,8 @@ function render(){
  const r=route();if(r.view!=='create'||r.hash!==lastRoute)draft=null;
  let html,guest=false,displayView=r.view;
  if(server&&!serverReady){html='<section class="card stack"><h2>Подключаем Ритм…</h2><p class="muted">Загружаем данные.</p></section>';displayView='account'}
+ else if(server&&mailViews.has(r.view)){html=emailActionView(r.view);displayView='account'}
+ else if(server&&account?.emailVerificationRequired&&r.view!=='home'){html=pendingEmailView();displayView='account'}
  else if(server&&serverFailure&&!workspaceLoaded&&!guestViews.has(r.view)&&r.view!=='home'){html='<section class="card stack"><h2>Нет связи с сервером</h2><p>'+esc(serverFailure)+'</p>'+action('Повторить','server-retry','primary')+'</section>';displayView='account'}
  else if(server&&r.view==='guest'){html=guestPage(r.arg);guest=true;displayView='guest'}
  else if(server&&r.view==='join'){if(lastRoute!==r.hash)joinRouteToken=null;html=joinPage(r.arg);guest=true;displayView='guest'}
@@ -636,7 +672,7 @@ function render(){
   paintMeetingCounts();
  }
  document.body.dataset.view=displayView;window.RitmMotion?.syncNav();document.dispatchEvent(new CustomEvent('ritm:render'));const chatGroup=r.view==='group'?getGroup(r.arg):null;window.RitmChat?.mount(chatGroup,chatGroup?chatGroup.meetingIds.map(getMeeting).filter(Boolean).reverse():[]);
- document.title='Ритм · '+({home:'Встречайтесь чаще',example:'Пример встречи',meetings:'Мои встречи',groups:'Компании',create:'Новая встреча',results:'Результаты',invite:'Приглашение',guest:'Голосование',join:'Приглашение',receipt:'Ответ сохранён',group:'Компания',response:'Ответ друга','host-vote':'Мой голос','chat-vote':'Голосование компании','notifications':'Уведомления','company-join':'Приглашение в компанию','account':'Аккаунт'}[r.view]||'Встречи');
+ document.title='Ритм · '+({home:'Встречайтесь чаще',example:'Пример встречи',meetings:'Мои встречи',groups:'Компании',create:'Новая встреча',results:'Результаты',invite:'Приглашение',guest:'Голосование',join:'Приглашение',receipt:'Ответ сохранён',group:'Компания',response:'Ответ друга','host-vote':'Мой голос','chat-vote':'Голосование компании','notifications':'Уведомления','company-join':'Приглашение в компанию','account':'Аккаунт','verify-email':'Подтверждение почты','reset-password':'Новый пароль','forgot-password':'Восстановление пароля'}[r.view]||'Встречи');
 }
 function animateRoute(){
  if(route().hash===lastRoute){render();return}
@@ -740,6 +776,10 @@ app.addEventListener('click',async e=>{
  case 'notice-open':{const n=noticeRows().find(v=>v.id===el.dataset.notice);if(!n||!await readNotices({ids:[n.id]}))break;const d=window.RitmNotifications.describe(n.kind,n.payload||{});if(d.href)navigate(d.href);else render();break}
  case 'notice-read-all':await readNotices({all:true});render();break;
  case 'notice-load-older':el.disabled=true;try{await loadOlderNotices()}finally{el.disabled=false}break;
+ case 'email-forgot':mailDone='';mailStatus='';navigate('#forgot-password');break;
+ case 'email-link-login':authTarget='#verify-email';authExternal=false;authRegister=false;navigate('#account');break;
+ case 'email-resend':{busy++;el.disabled=true;try{await B.resendEmail();mailStatus='Запрос принят. Проверьте почту и папку «Спам»; повторите позже, если письмо не пришло.';render()}finally{busy--;el.disabled=false}break}
+ case 'email-check':{busy++;el.disabled=true;try{account=(await B.me()).user;if(!account){clearServerSession();state=M.empty();navigate('#account');break}if(account.emailVerified){mailStatus='Почта подтверждена.';await refreshIntegrations();await loadWorkspace();await loadNotices();render();successToast('Email подтверждён')}else{mailStatus='Почта ещё не подтверждена.';render()}}finally{busy--;el.disabled=false}break}
  case 'server-login-mode':authExternal=false;authRegister=false;render();break;
  case 'server-register-mode':authExternal=false;authRegister=true;render();break;
  case 'server-external-mode':authExternal=true;authRegister=false;render();break;
@@ -807,9 +847,29 @@ app.addEventListener('change',e=>{
 app.addEventListener('submit',async e=>{
  e.preventDefault();const f=e.target;
  if(f.dataset.submitting==='true')return;
+ if(server&&['email-reset-request-form','email-verification-form','email-reset-password-form'].includes(f.id)){
+  busy++;f.dataset.submitting='true';const submit=f.querySelector('[type=submit]');submit.disabled=true;
+  const values=Object.fromEntries(new FormData(f));
+  try{
+   if(f.id==='email-reset-request-form'){await B.requestPassword(values.email);mailDone='forgot-password'}
+   else if(f.id==='email-verification-form'){
+    if(!mailLink?.token||mailLink.kind!=='verify-email')throw Error('Ссылка недействительна. Откройте письмо заново.');
+    await B.verifyEmail(mailLink.token);mailLink=null;mailDone='verify-email';account=(await B.me()).user;
+    if(account&&!account.emailVerificationRequired){await refreshIntegrations();await loadWorkspace();await loadNotices()}
+   }else{
+    if(values.password!==values.confirm)throw Error('Пароли не совпадают.');
+    if(!mailLink?.token||mailLink.kind!=='reset-password')throw Error('Ссылка недействительна. Откройте письмо заново.');
+    await B.resetPassword(mailLink.token,values.password);mailLink=null;mailDone='reset-password';clearServerSession();
+    account=(await B.me()).user;state=M.empty();workspaceLoaded=false;serverFailure='';authExternal=false;authRegister=false;
+    if(account&&!account.emailVerificationRequired){await refreshIntegrations();await loadWorkspace();await loadNotices()}
+   }
+   render();
+  }catch(error){f.querySelector('#mail-action-error').textContent=error.message}
+  finally{busy--;delete f.dataset.submitting;submit.disabled=false}return;
+ }
  if(server&&f.id==='server-auth-form'){
   f.dataset.submitting='true';const submit=f.querySelector('[type=submit]');submit.disabled=true;
-  try{const values=Object.fromEntries(new FormData(f));clearServerSession();account=(authExternal?await B.externalLogin(values):authRegister?await B.register(values):await B.login(values)).user;state=M.empty();workspaceLoaded=false;await refreshIntegrations();await loadWorkspace();await loadNotices();authRegister=false;authExternal=false;const target=authTarget||'#meetings';authTarget='#meetings';navigate(target)}
+  try{const values=Object.fromEntries(new FormData(f));const wasRegister=authRegister;clearServerSession();account=(authExternal?await B.externalLogin(values):authRegister?await B.register(values):await B.login(values)).user;state=M.empty();workspaceLoaded=false;serverFailure='';if(!account.emailVerificationRequired){await refreshIntegrations();await loadWorkspace();await loadNotices()}authRegister=false;authExternal=false;const target=authTarget||'#meetings';authTarget='#meetings';navigate(account.emailVerificationRequired&&target!=='#verify-email'?'#account':target);if(wasRegister&&mailAvailable&&!account.emailVerificationRequired)successToast('Запрос подтверждения почты принят')}
   catch(e){f.querySelector('#account-error').textContent=e.message}
   finally{delete f.dataset.submitting;submit.disabled=false}return;
  }
@@ -867,11 +927,11 @@ app.addEventListener('change',e=>{
  document.querySelector('#guests').value=group?group.guests.join(', '):draft.looseGuests||'';
 });
 document.addEventListener('ritm:meeting-read',()=>{
- if(account&&!guestViews.has(route().view)){
+ if(account&&!account.emailVerificationRequired&&!guestViews.has(route().view)){
   loadWorkspace({repaint:true});loadNotices({toastNew:true});
  }
 });
-window.addEventListener('hashchange',animateRoute);
+window.addEventListener('hashchange',()=>{captureMailLink();animateRoute()});
 document.addEventListener('ritm:motion',()=>{
  const button=document.querySelector('[data-action=motion]');
  if(!button)return;
@@ -895,7 +955,7 @@ window.addEventListener('storage',e=>{
 if(server){
  startServer();
  setInterval(async()=>{
-  if(document.hidden||busy||!serverReady)return;
+  if(document.hidden||busy||!serverReady||account?.emailVerificationRequired||mailViews.has(route().view))return;
   if(route().view==='join'&&joinData?.kind==='account-match'&&joinData.decision==='pending'&&!joinLoading&&!guestPollBusy){guestPollBusy=true;try{await loadJoin(route().arg,{quiet:true})}finally{guestPollBusy=false}}
   if(route().view==='account')await refreshIntegrations({repaint:true});
   if(account&&!guestViews.has(route().view)){await loadWorkspace({repaint:true});await loadNotices({toastNew:true})}
@@ -905,6 +965,6 @@ if(server){
    catch(e){if(e.status===404&&sameGuestRoute(token)&&!busy){if(route().view==='join')await loadJoin(route().arg);else{guestError=e.message;guestData=null;render()}}}finally{guestPollBusy=false}
   }
  },2400);
- document.addEventListener('visibilitychange',()=>{if(!document.hidden&&account&&!busy&&!guestViews.has(route().view))loadWorkspace({repaint:true}).then(()=>loadNotices({toastNew:true}))});
+ document.addEventListener('visibilitychange',()=>{if(!document.hidden&&account&&!account.emailVerificationRequired&&!busy&&!guestViews.has(route().view)&&!mailViews.has(route().view))loadWorkspace({repaint:true}).then(()=>loadNotices({toastNew:true}))});
 }else render();
 })();

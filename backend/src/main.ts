@@ -11,14 +11,18 @@ import { AuthModule } from './auth.module';
 import { MeetingsModule } from './meetings.module';
 import { CompaniesModule } from './companies.module';
 import { IntegrationsModule } from './integrations.module';
-import {miniEnabled} from './telegram-mini';
+import {miniEnabled,validateMiniConfig} from './telegram-mini';
+import {validateMailConfig} from './email-auth';
 @Controller()
-class HealthController { constructor(private readonly db:PrismaService){} @Get('health') async health(){try{await this.db.$queryRaw`SELECT 1`;return {ok:true,version:'0.3.5'}}catch{throw new ServiceUnavailableException('База данных недоступна.')}} }
+class HealthController { constructor(private readonly db:PrismaService){} @Get('health') async health(){try{await this.db.$queryRaw`SELECT 1`;const release=process.env.RITM_RELEASE_SHA||process.env.RENDER_GIT_COMMIT||process.env.NF_GIT_SHA||'';return {ok:true,version:'0.3.6',...(/^[0-9a-f]{40}$/i.test(release)?{release}: {})}}catch{throw new ServiceUnavailableException('База данных недоступна.')}} }
 @Module({imports:[DatabaseModule,AuthModule,MeetingsModule,CompaniesModule,IntegrationsModule],controllers:[HealthController]})
 class AppModule{}
 async function bootstrap(){
  if(!process.env.DATABASE_URL)throw Error('DATABASE_URL is required');
  if(!process.env.INVITE_SECRET||process.env.INVITE_SECRET.length<32)throw Error('Set INVITE_SECRET to a unique random secret of at least 32 characters');
+ const mail=validateMailConfig(process.env);
+ validateMiniConfig(process.env);
+ if(process.env.RITM_TRUST_PROXY_HOPS!==undefined&&(process.env.RITM_TRUST_PROXY_HOPS!=='1'||process.env.NODE_ENV!=='production'))throw Error('RITM_TRUST_PROXY_HOPS permits only one trusted production proxy');
  if(process.env.NODE_ENV==='production'&&!process.env.PUBLIC_ORIGIN)throw Error('PUBLIC_ORIGIN is required in production');
  const beta=process.env.RITM_PUBLIC_BETA==='1';
  if(beta&&(process.env.NODE_ENV!=='production'||!process.env.BETA_SIGNUP_CODE||process.env.BETA_SIGNUP_CODE.length<12||!/^https:\/\/[^/]+$/.test(process.env.PUBLIC_ORIGIN||'')))throw Error('Public beta requires HTTPS and a private registration code.');
@@ -27,7 +31,7 @@ async function bootstrap(){
  app.setGlobalPrefix('api/v1');app.enableShutdownHooks();
  const server=app.getHttpAdapter().getInstance() as express.Express;
  server.disable('x-powered-by');
- if(beta&&process.env.RENDER==='true')server.set('trust proxy',1);
+ if((process.env.NODE_ENV==='production'&&process.env.RENDER==='true')||process.env.RITM_TRUST_PROXY_HOPS==='1')server.set('trust proxy',1);
  // Public frontend files are explicitly allowlisted. Never expose source, .env, DB or node_modules.
  server.use((req:Request,res:Response,next:NextFunction)=>{
    res.setHeader('X-Content-Type-Options','nosniff');res.setHeader('Referrer-Policy','no-referrer');res.setHeader('X-Frame-Options','DENY');
@@ -68,7 +72,7 @@ async function bootstrap(){
  if(beta)server.get('/robots.txt',(_req,res)=>res.type('text/plain').send('User-agent: *\nDisallow: /\n'));
  server.get('/logo.svg',(_req,res)=>res.sendFile(resolve(root,'logo.svg')));
  server.get(['/', '/index.html'],(_req,res)=>{
-    const html=readFileSync(resolve(root,'index.html'),'utf8').replace('</head>','<meta name="ritm-backend" content="/api/v1"><meta name="ritm-meeting-chat" content="2">\n'+(beta?'<meta name="ritm-beta" content="closed">\n':'')+'</head>');
+    const html=readFileSync(resolve(root,'index.html'),'utf8').replace('</head>','<meta name="ritm-backend" content="/api/v1"><meta name="ritm-meeting-chat" content="2">\n<meta name="ritm-email" content="'+(mail.driver==='off'?'off':mail.required?'required':'enabled')+'">\n'+(beta?'<meta name="ritm-beta" content="closed">\n':'')+'</head>');
     res.setHeader('Cache-Control','no-store');res.type('html').send(html);
  });
  const listenHost=process.env.HOST||'127.0.0.1',port=Number(process.env.PORT||3100);

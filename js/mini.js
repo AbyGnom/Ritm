@@ -1,8 +1,9 @@
 /* Telegram Mini App. Same meeting API, no second database and no WebGL. */
 (function(){
 'use strict';
-const app=document.querySelector('#mini-app'),notice=document.querySelector('#mini-notice');
-const tg=window.Telegram?.WebApp,initData=tg?.initData||'',bot=document.querySelector('meta[name=ritm-mini-bot]')?.content||'',pilot=document.querySelector('meta[name=ritm-mini-pilot]')?.content==='1';
+const app=document.querySelector('#mini-app'),notice=document.querySelector('#mini-notice'),connection=document.querySelector('#mini-connection');
+let tg=null,initData='',sdkUnavailable=false,relaunchRequired=false,sessionEpoch=0,workspaceRequest=0,lastWorkspaceRequest=0;
+const bot=document.querySelector('meta[name=ritm-mini-bot]')?.content||'',pilot=document.querySelector('meta[name=ritm-mini-pilot]')?.content==='1';
 let user=null,workspace={meetings:[],groups:[]},view='meetings',meetingId=null,invite=null,inviteCode='',pendingStart=null,draft=null,choices=new Set(),remember=false,busy=false,noticeTimer,scene='Idle',renderVersion=0,authNeeds=null,dirtyVote=false,polling=false,groupId=null,chatRefreshing=false;const chats=new Map(),chatDrafts=new Map();
 const motionQuery=matchMedia('(prefers-reduced-motion: reduce)');
 let reduce=motionQuery.matches;
@@ -28,16 +29,82 @@ const validZone=()=>Intl.DateTimeFormat().resolvedOptions().timeZone||'UTC';
 const localDate=offset=>{const d=new Date();d.setDate(d.getDate()+offset);return d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0')};
 function toast(text,kind='good'){clearTimeout(noticeTimer);notice.innerHTML='<div class="notice '+kind+'">'+esc(text)+'</div>';noticeTimer=setTimeout(()=>notice.replaceChildren(),3400);try{if(kind==='good')tg?.HapticFeedback?.notificationOccurred('success');else tg?.HapticFeedback?.notificationOccurred('error')}catch{}}
 function adaptTheme(){const theme=tg?.colorScheme==='light'?'light':'dark';document.documentElement.dataset.theme=theme;try{tg?.setHeaderColor(theme==='light'?'#efe5d2':'#112019');tg?.setBackgroundColor(theme==='light'?'#efe5d2':'#112019');tg?.setBottomBarColor?.(theme==='light'?'#efe5d2':'#14241b')}catch{}}
-function nativeReady(){adaptTheme();try{tg?.ready();tg?.expand();tg?.onEvent?.('themeChanged',adaptTheme);tg?.BackButton?.onClick(()=>go('meetings'));}catch{}}
+function nativeCall(cb){try{cb()}catch{}}
+function nativeReady(){
+ adaptTheme();
+ nativeCall(()=>tg?.ready());
+ nativeCall(()=>tg?.expand());
+ nativeCall(()=>tg?.onEvent?.('themeChanged',adaptTheme));
+ nativeCall(()=>tg?.BackButton?.onClick(()=>go(view==='company'?'companies':'meetings')));
+}
+async function waitForSDK(){
+ if(window.Telegram?.WebApp)return true;
+ const script=document.querySelector('[data-telegram-sdk]');
+ return new Promise(resolve=>{
+  let timer;
+  const finish=()=>{clearTimeout(timer);script?.removeEventListener('load',finish);script?.removeEventListener('error',finish);resolve(!!window.Telegram?.WebApp)};
+  script?.addEventListener('load',finish,{once:true});script?.addEventListener('error',finish,{once:true});timer=setTimeout(finish,8000);
+ });
+}
+function markConnection(lost){if(connection)connection.hidden=!lost}
+function clearAccount(relaunch=false){
+ // Never keep another account's draft/message history after a cookie changes.
+ sessionEpoch++;workspaceRequest=lastWorkspaceRequest=0;
+ user=null;workspace={meetings:[],groups:[]};view='meetings';meetingId=groupId=null;invite=null;inviteCode='';pendingStart=draft=null;
+ choices=new Set();remember=dirtyVote=false;authNeeds=null;chats.clear();chatDrafts.clear();scene='Idle';relaunchRequired=relaunch;
+ previousView=null;clearTimeout(noticeTimer);notice.replaceChildren();
+ nativeCall(()=>tg?.BackButton?.hide());
+}
+class MiniError extends Error{constructor(message,status=0,stale=false){super(message);this.status=status;this.stale=stale}}
+const staleRequest=()=>new MiniError('Запрос устарел.',409,true);
+function authFailure(error){
+ if(error.stale)return;
+ clearAccount(relaunchRequired||error.status===401);renderAuth(error.message);
+}
 async function request(path,method='GET',body,unbound=false){
- const headers={Accept:'application/json'};if(body!==undefined)headers['Content-Type']='application/json';if(!unbound)headers['X-Ritm-Account']=user?.id||'guest';
- let res;try{res=await fetch('/api/v1'+path,{method,headers,body:body===undefined?undefined:JSON.stringify(body),credentials:'same-origin',cache:'no-store'})}catch{throw Error('Нет связи с Ритмом. Попробуйте ещё раз.')}
- let data;try{data=await res.json()}catch{throw Error('Не удалось получить ответ сервера.')}
- if(!res.ok){if(data.code==='SESSION_CHANGED'){user=null;renderAuth('Аккаунт изменился. Откройте приложение заново.');}throw Error(Array.isArray(data.message)?data.message.join(' '):data.message||'Запрос не выполнен.')}
+ const epoch=sessionEpoch,headers={Accept:'application/json'};
+ if(body!==undefined)headers['Content-Type']='application/json';
+ if(!unbound)headers['X-Ritm-Account']=user?.id||'guest';
+ const controller=new AbortController(),timer=setTimeout(()=>controller.abort(),12000);
+ let res,data;
+ try{
+  res=await fetch('/api/v1'+path,{method,headers,body:body===undefined?undefined:JSON.stringify(body),credentials:'same-origin',cache:'no-store',signal:controller.signal});
+  try{data=await res.json()}catch{throw new MiniError('Не удалось получить ответ сервера.',res.status)}
+ }catch(e){
+  if(epoch!==sessionEpoch)throw staleRequest();
+  if(e instanceof MiniError)throw e;
+  markConnection(true);
+  throw new MiniError(controller.signal.aborted?'Сервер долго отвечает. Проверьте соединение и попробуйте ещё раз.':'Нет связи с Ритмом. Попробуйте ещё раз.');
+ }finally{clearTimeout(timer)}
+ if(epoch!==sessionEpoch)throw staleRequest();
+ markConnection(false);
+ if(!res.ok){
+  if(!unbound&&(data?.code==='SESSION_CHANGED'||res.status===401)){
+   clearAccount(true);renderAuth('Сессия изменена или истекла. Закройте и заново откройте приложение из Telegram.');
+   throw staleRequest();
+  }
+  throw new MiniError(Array.isArray(data?.message)?data.message.join(' '):typeof data?.message==='string'?data.message:'Запрос не выполнен.',res.status);
+ }
  return data;
 }
-async function load(){const next=await request('/workspace');if(next.accountId!==user?.id)throw Error('Аккаунт изменился. Откройте приложение заново.');workspace=next}
-function go(next,id=null){if(busy)return;if(view==='company')syncChatDraft();const m=id?workspace.meetings.find(x=>x.id===id):null;view=next;meetingId=id;if(next!=='company')groupId=null;if(next==='meeting'&&m){dirtyVote=false;choices=new Set(m.memberOnly?m.choices||[]:m.votes?.[m.hostId]||[]);remember=!!m.remember}if(next==='create'&&!draft)draft={title:'',note:'',group:'',guests:'',protected:true,slots:[{date:localDate(1),start:'19:30',end:'21:00'},{date:localDate(2),start:'19:30',end:'21:00'}]};render();window.scrollTo(0,0)}
+async function load(){
+ const seq=++workspaceRequest,expected=user?.id;
+ const next=await request('/workspace');
+ if(next?.accountId!==expected){
+  clearAccount(true);renderAuth('Не удалось подтвердить сессию. Закройте и заново откройте приложение из Telegram.');throw staleRequest();
+ }
+ if(seq>=lastWorkspaceRequest){workspace=next;lastWorkspaceRequest=seq}
+}
+function go(next,id=null){
+ if(busy||!user)return;
+ if(view==='company')syncChatDraft();
+ if(view==='create')syncDraft();
+ if(next==='invite'&&view!=='invite'){invite=null;inviteCode=''}
+ const m=id?workspace.meetings.find(x=>x.id===id):null;view=next;meetingId=id;if(next!=='company')groupId=null;
+ if(next==='meeting'&&m){dirtyVote=false;choices=new Set(m.memberOnly?m.choices||[]:m.votes?.[m.hostId]||[]);remember=!!m.remember}
+ if(next==='create'&&!draft)draft={title:'',note:'',group:'',guests:'',protected:true,slots:[{date:localDate(1),start:'19:30',end:'21:00'},{date:localDate(2),start:'19:30',end:'21:00'}]};
+ render();window.scrollTo(0,0)
+}
 function nav(){return '<nav class="bottom" aria-label="Разделы">'+[['meetings','calendar','Встречи'],['create','plus','Создать'],['companies','people','Компании'],['profile','user','Профиль']].map(([key,ico,label])=>'<button type="button" data-action="nav" data-view="'+key+'" '+((view===key||(key==='meetings'&&['meeting','invite'].includes(view))||(key==='companies'&&view==='company'))?'aria-current="page"':'')+'>'+icon(ico)+esc(label)+'</button>').join('')+'</nav>'}
 function layout(content){return '<div class="shell"><header class="top">'+brand+'<span class="tag good verified">'+(pilot?'Тест · Telegram ✓':'Telegram ✓')+'</span></header><div class="page">'+content+'</div></div>'+nav()}
 function rank(m){if(m.memberOnly)return m.aggregate||{answered:0,total:0,slots:[]};const votes=m.votes||{},participants=m.participants||[];return {answered:participants.filter(p=>Object.hasOwn(votes,p.id)).length,total:participants.length,slots:m.slots.map(s=>({id:s.id,count:participants.filter(p=>votes[p.id]?.includes(s.id)).length}))}}
@@ -105,7 +172,7 @@ async function refreshChat(direction='new',force=false){
  const first=!c.loaded;if(first||before)c.older=r.hasMore;c.loaded=true;c.error='';const changed=r.messages.some(m=>!c.messages.some(old=>old.id===m.id));mergeMessages(c,r.messages);
  if(view==='company'&&groupId===id&&(changed||first||before))paintChat({bottom:first,preserve:!!before});
  if(after&&r.hasMore&&view==='company'&&groupId===id)setTimeout(()=>refreshChat(),100);
- }catch(e){c.error=e.message;if(view==='company'&&groupId===id){paintChat();if(force)toast(e.message,'bad')}}finally{chatRefreshing=false}
+ }catch(e){if(!e.stale){c.error=e.message;if(view==='company'&&groupId===id){paintChat();if(force)toast(e.message,'bad')}}}finally{chatRefreshing=false}
 }
 async function openCompany(id){const g=workspace.groups.find(x=>x.id===id);if(!g)throw Error('Компания недоступна.');if(view==='company')syncChatDraft();view='company';groupId=id;meetingId=null;render();window.scrollTo(0,0);await refreshChat(chatFor(id).loaded?'new':'initial')}
 function companyView(g){
@@ -129,11 +196,46 @@ function render(){
 const atlases={};function getAtlas(name){if(!atlases[name]){const image=new Image();image.src='/assets/mini-boss-'+name.toLowerCase()+'.webp';atlases[name]={image,count:name==='Idle'?40:28,duration:name==='Idle'?3.2:2.2}}return atlases[name]}
 function playMascot(version){const c=document.querySelector('#mini-boss');if(!c)return;const ctx=c.getContext('2d');if(!ctx)return;let last=-1,then=performance.now();const draw=now=>{if(version!==renderVersion||!c.isConnected)return;if(document.hidden){setTimeout(()=>requestAnimationFrame(draw),300);return}let motion=(now-then)/1000;if(scene==='Celebrate'&&motion>2.2){scene='Idle';then=now;motion=0}const name=scene==='Celebrate'?'Celebrate':'Idle',a=getAtlas(name),frame=reduce?0:Math.min(a.count-1,Math.floor((motion%a.duration)/a.duration*a.count));if(a.image.complete&&a.image.naturalWidth&&frame!==last){ctx.clearRect(0,0,220,270);ctx.drawImage(a.image,(frame%4)*220,Math.floor(frame/4)*270,220,270,0,0,220,270);last=frame}if(!reduce||!a.image.complete)requestAnimationFrame(draw)};requestAnimationFrame(draw)}
 function renderAuth(message=''){
- const actual=!!initData;const name=authNeeds?.name;app.innerHTML='<div class="auth">'+brand+'<div class="hero">'+ '<div class="hero-copy"><span class="eyebrow">Встречи без переписок</span><h1>'+(name?'Здравствуй, '+esc(name):'Поймайте общий ритм.')+'</h1><p class="muted">Встречи, компания и голосования в Telegram.</p></div>'+boss+'</div><section class="card stack">'+(message?'<p class="error" role="alert">'+esc(message)+'</p>':'')+(actual?(authNeeds?'<h2>Продолжить с Telegram</h2><p>'+(pilot?'Создадим отдельную тестовую учётную запись для Telegram. Рабочие данные не затрагиваются.':'Создадим аккаунт без email и пароля. Если у вас уже есть аккаунт Ритма, сначала привяжите его через профиль и бота.')+'</p>'+button('Продолжить','create-account','primary')+(pilot?'':button('У меня есть аккаунт','full-site','small')):'<h2>Подтверждение входа</h2>'+button('Войти через Telegram','retry-auth','primary')+button('Закрыть и открыть заново','close-app','small')):'<h2>Откройте в Telegram</h2><p>Автоматический вход работает только из Mini App. В обычном браузере используйте полную версию.</p>'+ (bot?'<a class="btn primary" href="https://t.me/'+esc(bot)+'?startapp">Открыть в Telegram</a>':'')+button('Полная версия Ритма','full-site','small'))+'</section></div>';renderVersion++;playMascot(renderVersion)
+ const actual=!!initData,name=authNeeds?.name;
+ const full=pilot?'':button('Полная версия Ритма','full-site','small');
+ const close=button('Закрыть и открыть заново','close-app','small');
+ const fallback=(!pilot&&bot?'<a class="btn primary" href="https://t.me/'+esc(bot)+'?startapp">Открыть в Telegram</a>':'')+full;
+ let controls;
+ if(actual&&relaunchRequired)controls='<h2>Откройте приложение заново</h2><p>Для безопасного входа Telegram должен создать новый запуск.</p>'+close;
+ else if(actual&&authNeeds)controls='<h2>Продолжить с Telegram</h2><p>'+(pilot?'Создадим отдельную тестовую учётную запись для Telegram. Рабочие данные не затрагиваются.':'Создадим аккаунт без email и пароля. Если у вас уже есть аккаунт Ритма, сначала привяжите его через профиль и бота.')+'</p>'+button('Продолжить','create-account','primary')+(pilot?'':button('У меня есть аккаунт','full-site','small'));
+ else if(actual)controls='<h2>Подтверждение входа</h2>'+button('Повторить вход через Telegram','retry-auth','primary')+close;
+ else controls='<h2>Откройте в Telegram</h2><p>'+(pilot?'Этот адрес предназначен для нативного Telegram и допущенных тестировщиков.':'Автоматический вход работает только из Mini App. В обычном браузере используйте полную версию.')+'</p>'+fallback;
+ app.innerHTML='<div class="auth">'+brand+'<div class="hero"><div class="hero-copy"><span class="eyebrow">Встречи без переписок</span><h1>'+(name?'Здравствуй, '+esc(name):'Поймайте общий ритм.')+'</h1><p class="muted">Встречи, компания и голосования в Telegram.</p></div>'+boss+'</div><section class="card stack">'+(message?'<p class="error" role="alert">'+esc(message)+'</p>':'')+controls+'</section></div>';
+ nativeCall(()=>tg?.BackButton?.hide());renderVersion++;playMascot(renderVersion);
 }
-async function authenticate(createAccount=false){if(!initData){renderAuth();return}const result=await request('/auth/telegram-mini','POST',{initData,createAccount},true);if(result.kind==='needs-account'){authNeeds=result;renderAuth();return}user=result.user;authNeeds=null;pendingStart=result.startParam;await load();if(pendingStart&&allowedCode(pendingStart)){inviteCode=pendingStart;try{await openInvite(inviteCode)}catch(e){view='invite';render();toast(e.message,'bad')}}else{view='meetings';meetingId=null;render()}}
-function codeFrom(v){const text=v.trim();if(allowedCode(text))return text;try{const u=new URL(text);const c=u.searchParams.get('startapp')||u.searchParams.get('start');if(u.hostname==='t.me'&&allowedCode(c))return c}catch{}throw Error('Нужен код j_… или ссылка-приглашение Telegram.')}
-async function openInvite(code){const data=await request('/mini/invite','POST',{code});inviteCode=code;if(data.kind==='account'){await load();invite=null;const m=workspace.meetings.find(x=>x.id===data.meetingId);if(!m)throw Error('Встреча недоступна.');view='meeting';meetingId=m.id;dirtyVote=false;choices=new Set(m.memberOnly?m.choices||[]:m.votes?.[m.hostId]||[]);remember=!!m.remember;render()}else{invite=data;view='invite';render()}}
+async function authenticate(createAccount=false){
+ if(!initData){renderAuth(sdkUnavailable?'Не удалось подключиться к Telegram. Проверьте соединение и откройте приложение заново.':'');return}
+ if(relaunchRequired){renderAuth('Откройте приложение заново.');return}
+ const result=await request('/auth/telegram-mini','POST',{initData,createAccount},true);
+ if(result.kind==='needs-account'){authNeeds=result;renderAuth();return}
+ if(!result.user?.id)throw new MiniError('Сервер не подтвердил аккаунт.');
+ // Do not display account data until the first workspace request verifies
+ // the issued cookie. Embedded browsers blocking cookies get reopen guidance.
+ clearAccount();user=result.user;pendingStart=result.startParam;await load();
+ if(pendingStart&&allowedCode(pendingStart)){
+  inviteCode=pendingStart;
+  try{await openInvite(inviteCode)}catch(e){if(!user||e.stale)return;view='invite';render();toast(e.message,'bad')}
+ }else{view='meetings';meetingId=null;render()}
+}
+function codeFrom(v){const text=v.trim();if(allowedCode(text))return text;try{const u=new URL(text);const c=u.searchParams.get('startapp')||u.searchParams.get('start');if(u.protocol==='https:'&&u.hostname==='t.me'&&!u.username&&!u.password&&allowedCode(c))return c}catch{}throw Error('Нужен код j_… или ссылка-приглашение Telegram.')}
+async function openInvite(code,background=false){
+ const epoch=sessionEpoch;
+ const stillOpen=()=>epoch===sessionEpoch&&!!user&&(!background||view==='invite'&&inviteCode===code&&!busy);
+ const data=await request('/mini/invite','POST',{code});
+ if(!stillOpen())return;
+ inviteCode=code;
+ if(data.kind==='account'){
+  await load();if(!stillOpen())return;
+  invite=null;
+  const m=workspace.meetings.find(x=>x.id===data.meetingId);if(!m)throw Error('Встреча недоступна.');
+  view='meeting';meetingId=m.id;dirtyVote=false;choices=new Set(m.memberOnly?m.choices||[]:m.votes?.[m.hostId]||[]);remember=!!m.remember;render();
+ }else{invite=data;view='invite';render()}
+}
 async function copy(value){try{await navigator.clipboard.writeText(value);toast('Скопировано')}catch{const field=document.querySelector('#invite-value');if(field){field.focus();field.select();try{if(document.execCommand('copy')){toast('Скопировано');return}}catch{}}toast('Выделите код и скопируйте вручную','bad')}}
 function navigateExternal(url){try{if(tg?.openLink)tg.openLink(url);else location.href=url}catch{location.href=url}}
 app.addEventListener('click',async e=>{const el=e.target.closest('[data-action]');if(!el||busy)return;const a=el.dataset.action;
@@ -147,7 +249,7 @@ app.addEventListener('click',async e=>{const el=e.target.closest('[data-action]'
   if(a==='delete-meeting'){const m=el.dataset.id?workspace.meetings.find(x=>x.id===el.dataset.id):findMeeting();if(!m||m.memberOnly||!await ask('Удалить встречу «'+m.title+'»? Приглашения будут закрыты.'))return;busy=true;el.disabled=true;await request('/meetings/'+encodeURIComponent(m.id),'DELETE');await load();view='meetings';meetingId=null;render();toast('Встреча удалена');return}
 
   if(a==='full-site'){navigateExternal(location.origin+'/#account');return}
-  if(a==='close-app'){tg?.close?.();return}
+  if(a==='close-app'){if(tg?.close)tg.close();else location.reload();return}
   if(a==='add-slot'||a==='remove-slot'){syncDraft();if(a==='add-slot'){if(draft.slots.length>=12)throw Error('Максимум 12 вариантов.');draft.slots.push({date:localDate(1),start:'19:00',end:'20:30'})}else if(draft.slots.length>1)draft.slots.splice(Number(el.dataset.index),1);document.querySelector('#mini-slots').innerHTML=draft.slots.map(slot).join('');return}
   if(a==='remove-self'){const field=document.querySelector('#mini-guests');if(field){field.value=guestNames(field.value).filter(n=>nameKey(n)!==nameKey(user.name)).join(', ');syncDraft();syncGuestValidation();field.focus()}return}
   if(a==='reset-invite'){invite=null;inviteCode='';render();return}
@@ -163,7 +265,7 @@ app.addEventListener('click',async e=>{const el=e.target.closest('[data-action]'
   if(!m)return;
   if(a==='approve'||a==='decline'){await request('/meetings/'+encodeURIComponent(m.id)+'/access/'+encodeURIComponent(el.dataset.request),'POST',{approve:a==='approve'});await load();render();toast(a==='approve'?'Участник принят':'Запрос отклонён');return}
   if(a==='confirm'){await request('/meetings/'+encodeURIComponent(m.id)+'/confirm','POST',{slotId:el.dataset.slot,allowPartial:true});await load();render();toast('Время подтверждено');return}
- }catch(err){if(!user)renderAuth(err.message);else toast(err.message,'bad')}finally{busy=false;el.disabled=false}
+ }catch(err){if(!err.stale){if(a==='retry-auth'||a==='create-account')authFailure(err);else if(!user)renderAuth(err.message);else toast(err.message,'bad')}}finally{busy=false;el.disabled=false}
 });
 app.addEventListener('input',e=>{if(e.target.id==='mini-guests')syncGuestValidation();if(e.target.id==='mini-chat-text'){syncChatDraft();const submit=e.target.form.querySelector('[type=submit]');if(submit)submit.disabled=busy||!e.target.value.trim()}});
 app.addEventListener('change',e=>{if(e.target.form?.id==='mini-vote'){dirtyVote=true;choices=new Set([...e.target.form.querySelectorAll('[name=choice]:checked')].map(x=>x.value));remember=!!e.target.form.elements.remember?.checked}});
@@ -173,14 +275,13 @@ app.addEventListener('submit',async e=>{e.preventDefault();if(busy)return;const 
  if(f.id==='mini-invite'){await openInvite(codeFrom(f.elements.code.value));return}
  if(f.id==='mini-create'){syncDraft();const check=checkGuestNames(draft.guests,user.name);if(check.message){syncGuestValidation();document.querySelector('#mini-guests')?.focus();throw Error(check.message)}const guests=check.names;const m=await request('/meetings','POST',{title:draft.title,group:draft.group,...(draft.groupId?{groupId:draft.groupId}:{}),note:draft.note,guests,zone:validZone(),identityRequired:draft.protected,slots:draft.slots});draft=null;await load();view='meeting';meetingId=m.id;dirtyVote=false;choices=new Set(m.votes?.[m.hostId]||[]);remember=false;render();toast('Встреча создана');return}
  if(f.id==='mini-vote'){const m=findMeeting();if(!m)throw Error('Встреча недоступна.');choices=new Set([...f.querySelectorAll('[name=choice]:checked')].map(x=>x.value));remember=!!f.elements.remember?.checked;await request((m.memberOnly?'/member-meetings/':'/meetings/')+encodeURIComponent(m.id)+'/vote','PUT',{choices:[...choices],remember});await load();dirtyVote=false;scene='Celebrate';render();toast('Ответ сохранён');return}
- }catch(err){toast(err.message,'bad')}finally{busy=false;if(el)el.disabled=false;if(view==='create')syncGuestValidation();if(view==='company'){const f=document.querySelector('#mini-chat-form');if(f)f.querySelector('[type=submit]').disabled=!f.elements.text.value.trim()}}
+ }catch(err){if(!err.stale)toast(err.message,'bad')}finally{busy=false;if(el)el.disabled=false;if(view==='create')syncGuestValidation();if(view==='company'){const f=document.querySelector('#mini-chat-form');if(f)f.querySelector('[type=submit]').disabled=!f.elements.text.value.trim()}}
 });
-nativeReady();
 setInterval(async()=>{
- if(!user||busy||polling||document.hidden||!['meetings','meeting','invite','companies','company'].includes(view))return;
+ if(!user||busy||polling||document.hidden||tg?.isActive===false||!['meetings','meeting','invite','companies','company'].includes(view))return;
  polling=true;const previousView=view,previousId=meetingId;
  try{
-  if(view==='invite'&&invite?.kind==='pending'){await openInvite(inviteCode);return}
+  if(view==='invite'&&invite?.kind==='pending'){await openInvite(inviteCode,true);return}
   if(view==='invite')return;
   if(view==='company'){const prior=JSON.stringify(workspace);await refreshChat('new');await load();if(view==='company'&&!findGroup()){view='companies';groupId=null;render()}else if(view==='company'&&prior!==JSON.stringify(workspace))paintChat();return}
   const previous=JSON.stringify(workspace);await load();
@@ -188,5 +289,8 @@ setInterval(async()=>{
   const m=findMeeting();if(view==='meeting'&&m&&!dirtyVote){choices=new Set(m.memberOnly?m.choices||[]:m.votes?.[m.hostId]||[]);remember=!!m.remember}render()
  }catch{}finally{polling=false}
 },4000);
-authenticate().catch(e=>renderAuth(e.message));
+(async()=>{
+ sdkUnavailable=!await waitForSDK();tg=window.Telegram?.WebApp||null;initData=typeof tg?.initData==='string'?tg.initData:'';
+ nativeReady();await authenticate();
+})().catch(authFailure);
 })();

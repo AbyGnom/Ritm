@@ -10,6 +10,10 @@ function ok(r,status=200){assert.equal(r.status,status,JSON.stringify(r.data));r
 test('public beta startup, private signup gate, HTTPS cookies, shared database across accounts',{skip:!enabled},async()=>{
  const html=await fetch(base+'/');assert.equal(html.status,200);assert.equal(html.headers.get('x-robots-tag'),'noindex, nofollow');const body=await html.text();assert(body.includes('name="ritm-beta" content="closed"'));assert(!body.includes(process.env.BETA_SIGNUP_CODE));assert(!body.includes(process.env.INVITE_SECRET));
  for(const path of ['/backend/.env','/backend/src/main.ts','/render.yaml','/compose.yaml'])assert.equal((await fetch(base+path)).status,404);
+ // Preparing Mini App code must not accidentally enable it on the website beta.
+ assert.equal((await fetch(base+'/mini')).status,404);
+ for(const [path,body] of [['/auth/telegram-mini',{initData:'fixture',createAccount:true}],['/mini/invite',{code:'fixture'}],['/mini/request',{code:'fixture',participantId:randomUUID()}]])assert.equal((await req(path,{method:'POST',body})).status,400);
+
  const user={email:randomUUID()+'@example.test',password:'Disposable-beta-password-42',name:'Owner QA'};
  assert.equal((await req('/auth/register',{method:'POST',body:user})).status,403);
  assert.equal((await req('/auth/register',{method:'POST',body:{...user,betaCode:'wrong-code'}})).status,403);

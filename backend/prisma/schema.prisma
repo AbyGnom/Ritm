@@ -22,6 +22,8 @@ model User {
   email        String?            @unique
   name         String
   passwordHash String?
+  emailVerifiedAt DateTime?
+  emailActions EmailAction[]
   createdAt    DateTime           @default(now())
   sessions     Session[]
   identities   ExternalIdentity[]
@@ -267,5 +269,24 @@ model TelegramMiniProof {
   sessionHash String
   expiresAt DateTime
   createdAt DateTime @default(now())
+  @@index([expiresAt])
+}
+
+enum EmailActionPurpose {
+  VERIFY
+  RESET
+}
+
+model EmailAction {
+  id         String             @id @default(uuid()) @db.Uuid
+  tokenHash  String             @unique
+  userId     String             @db.Uuid
+  user       User               @relation(fields: [userId], references: [id], onDelete: Cascade)
+  purpose    EmailActionPurpose
+  email      String
+  createdAt  DateTime           @default(now())
+  expiresAt  DateTime
+  consumedAt DateTime?
+  @@index([userId, purpose, createdAt])
   @@index([expiresAt])
 }

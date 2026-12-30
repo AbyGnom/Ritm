@@ -16,6 +16,16 @@ export function validateRelease(env){
    errors.push('Expected a dedicated PostgreSQL release database');
  if(env.RITM_ALLOW_E2E==='1'||env.RITM_TEST_EXPIRE_FIXTURE==='1'||env.TELEGRAM_MINI_APP_ONLY==='1'||env.TELEGRAM_MINI_APP_ENABLED==='1')
    errors.push('Disable QA fixtures and Mini App flags for this website beta');
+ const mail=env.RITM_MAIL_DRIVER||'off';
+ if(env.RITM_EMAIL_REQUIRED!==undefined&&!['','0','1'].includes(env.RITM_EMAIL_REQUIRED))
+   errors.push('RITM_EMAIL_REQUIRED must be 0 or 1');
+ if(!['off','resend'].includes(mail))errors.push('Use only off or resend mail transport in release');
+ if(env.RITM_EMAIL_REQUIRED==='1'&&mail!=='resend')errors.push('Required email verification needs configured release mail');
+ if(mail==='resend'&&(!/^[^\s<>@]+@[^\s<>@]+\.[^\s<>@]+$/.test(env.RITM_MAIL_FROM||'')||!/^re_[A-Za-z0-9_-]{10,}$/.test(env.RESEND_API_KEY||'')))
+   errors.push('Configure RITM_MAIL_FROM and a send-only RESEND_API_KEY');
+ if(env.RITM_TRUST_PROXY_HOPS!==undefined&&env.RITM_TRUST_PROXY_HOPS!=='1')
+   errors.push('RITM_TRUST_PROXY_HOPS permits only one trusted proxy');
+ if(env.RITM_RELEASE_SHA!==undefined&&!/^[a-f0-9]{40}$/i.test(env.RITM_RELEASE_SHA))errors.push('RITM_RELEASE_SHA must be a full Git commit SHA');
  if(env.TELEGRAM_BOT_TOKEN){
    if(!/^\d+:[\w-]{20,}$/.test(env.TELEGRAM_BOT_TOKEN)||env.TELEGRAM_BOT_TOKEN.includes('DISPOSABLE_'))errors.push('Check TELEGRAM_BOT_TOKEN');
    if(env.TELEGRAM_BOT_POLLING==='off')errors.push('Polling is disabled for the configured Telegram bot');
@@ -43,5 +53,6 @@ if(process.argv[1]&&pathToFileURL(process.argv[1]).href===import.meta.url){
    validateRelease(process.env);checkBuild();
    console.log('PASS closed beta configuration and build');
    for(const name of ['TELEGRAM_BOT_TOKEN','DISCORD_BOT_TOKEN','DISCORD_OAUTH_CLIENT_ID'])console.log(name,process.env[name]?'configured':'disabled');
+   console.log('Email delivery',process.env.RITM_MAIL_DRIVER==='resend'?'configured':'disabled');
  }catch(error){console.error(error.message);process.exitCode=1}
 }
