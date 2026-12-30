@@ -1,6 +1,6 @@
 [build]
 command = "npm --prefix backend run build && node onreza-build.mjs"
-install_command = "npm ci --include=dev --prefix backend"
+install_command = "npm ci --include=dev && npm ci --include=dev --prefix backend"
 output_directory = "onreza-out"
 
 [deploy]
