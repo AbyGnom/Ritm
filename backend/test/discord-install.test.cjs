@@ -40,3 +40,16 @@ test('disabled multi-guild keeps existing single-guild restriction and hides ins
   f.client.emit(Events.InteractionCreate,f.interaction(b));await settle();assert.equal(f.engineCalls.length,0);
  }finally{r.stop()}
 });
+test('Discord schedules reconnect once and cancels it on shutdown',async t=>{
+ const f=fake();let attempts=0;
+ f.client.login=async()=>{attempts++;throw Error('offline')};
+ const runner=new DiscordRunner('fake',a,f.engine,true,f.client);
+ runner.start();runner.start();await settle();
+ assert.equal(attempts,1);assert.equal(runner.status().ready,false);
+ assert(runner.retry);
+ const retry=runner.retry;
+ const clear=t.mock.method(global,'clearTimeout');
+ runner.stop();
+ assert(clear.mock.calls.some(call=>call.arguments[0]===retry));
+ assert.equal(runner.status().ready,false);
+});

@@ -22,6 +22,21 @@ export class DiscordRunner{
  private connected=false;private username:string|null=null;private error:string|null=null;private stopped=false;
  private registered=new Set<string>();private pending=new Set<string>();private timer?:ReturnType<typeof setInterval>;
  private reconciling=false;
+ private started=false;
+ private retry?:ReturnType<typeof setTimeout>;
+ private async login(delay=5000){
+  try{await this.client.login(this.token)}
+  catch(e){
+   if(this.stopped)return;
+   this.connected=false;
+   if((e as {code?:string})?.code==='TokenInvalid'){
+    this.error='Токен Discord недействителен.';return;
+   }
+   this.error='Discord временно недоступен. Повторяем подключение.';
+   this.retry=setTimeout(()=>{if(!this.stopped)void this.login(Math.min(delay*2,60000))},delay);
+   this.retry.unref();
+  }
+ }
  constructor(private token:string,private guildId:string|undefined,private engine:BotEngine,private allowInstalls=false,client?:Client){
   // No privileged intents, message content access, or server history reads.
   this.client=client||new Client({intents:[GatewayIntentBits.Guilds]});
@@ -29,7 +44,7 @@ export class DiscordRunner{
  private permitted(id:string){return idPattern.test(id)&&(this.allowInstalls||id===this.guildId)}
  private guildAvailable(id:string){return this.permitted(id)&&this.client.guilds.cache.get(id)?.available===true}
  status(){
-  const ready=this.connected&&this.registered.size>0;
+  const ready=this.connected&&Array.from(this.registered).some(id=>this.guildAvailable(id));
   return {configured:true,ready,username:this.username,error:this.error,
    installUrl:this.allowInstalls&&this.connected&&this.client.application?discordInstallUrl(this.client.application.id):null,
    publicInstall:this.allowInstalls&&this.client.application?.botPublic===true};
@@ -54,8 +69,9 @@ export class DiscordRunner{
   }finally{this.reconciling=false}
  }
  start(){
+  if(this.stopped||this.started)return;this.started=true;
   if(!this.allowInstalls&&(!this.guildId||!idPattern.test(this.guildId))){this.error='Укажите ID отдельного тестового сервера Discord.';return}
-  this.client.once(Events.ClientReady,client=>{
+  this.client.on(Events.ClientReady,client=>{
    if(this.stopped)return;this.username=client.user.username;this.connected=true;this.error=null;void this.reconcile();if(this.allowInstalls)void client.application.fetch().catch(()=>{})
   });
   this.client.on(Events.GuildCreate,g=>{void this.register(g.id)});
@@ -66,9 +82,9 @@ export class DiscordRunner{
   this.client.on(Events.ShardDisconnect,()=>{this.connected=false;this.error='Discord-соединение восстанавливается.'});
   this.client.on(Events.ShardResume,()=>{if(this.username&&!this.stopped){this.connected=true;this.error=null;void this.reconcile()}});
   this.timer=setInterval(()=>{void this.reconcile()},30000);this.timer.unref();
-  this.client.login(this.token).catch(()=>{this.connected=false;this.error='Не удалось подключить Discord. Проверьте токен и сеть.'});
+  void this.login();
  }
- stop(){this.stopped=true;this.connected=false;if(this.timer)clearInterval(this.timer);this.registered.clear();this.client.destroy()}
+ stop(){this.stopped=true;if(this.retry)clearTimeout(this.retry);this.connected=false;if(this.timer)clearInterval(this.timer);this.registered.clear();this.client.destroy()}
  private payload(r:BotReply){return {
   content:r.text.slice(0,1950),allowedMentions:{parse:[] as never[]},
   components:(r.rows||[]).slice(0,5).map(row=>({type:ComponentType.ActionRow as const,components:row.slice(0,5).map(b=>({type:ComponentType.Button as const,style:ButtonStyle.Secondary as const,label:b.label.slice(0,75),custom_id:b.data}))}))

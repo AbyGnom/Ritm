@@ -7,6 +7,9 @@
     "start": "node --env-file-if-exists=.env dist/main.js",
     "db:deploy": "prisma migrate deploy",
     "test": "node --test test/*.test.cjs",
+    "bots:local": "node --use-env-proxy --env-file=.env check-bots.mjs --local",
+    "bots:check": "node check-bots.mjs",
+    "release:check": "node release-check.mjs",
     "test:isolated": "node test/run-isolated.cjs"
   },
   "engines": {

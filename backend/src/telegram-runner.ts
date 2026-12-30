@@ -3,18 +3,28 @@ import type { Actor } from './verified-identity';
 type TelegramUser={id:number;is_bot:boolean;first_name:string;last_name?:string;username?:string};
 type TelegramMessage={message_id:number;from?:TelegramUser;chat:{id:number;type:string};text?:string};
 type Update={update_id:number;message?:TelegramMessage;callback_query?:{id:string;from:TelegramUser;message?:TelegramMessage;data?:string}};
-class TelegramError extends Error{constructor(public status:number,public unchanged=false){super('Telegram API request failed')}}
+class TelegramError extends Error{constructor(public status:number,public unchanged=false,public retryAfter=0){super('Telegram API request failed')}}
 export class TelegramRunner{
  private abort=new AbortController();private ready=false;private username:string|null=null;private error:string|null=null;
  constructor(private token:string,private engine:BotEngine){}
  status(){return {configured:true,ready:this.ready,username:this.username,error:this.error}}
- start(){void this.loop()}
+ private started=false;
+ start(){if(this.started)return;this.started=true;void this.loop()}
  stop(){this.abort.abort();this.ready=false}
- private async call<T>(method:string,body:Record<string,unknown>,timeout=15000):Promise<T>{
+ private async call<T>(method:string,body:Record<string,unknown>,timeout=15000,retry=true):Promise<T>{
   try{
    const r=await fetch('https://api.telegram.org/bot'+this.token+'/'+method,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body),signal:AbortSignal.any([this.abort.signal,AbortSignal.timeout(timeout)])});
-   const data=await r.json() as {ok:boolean;result:T;error_code?:number;description?:string};
-   if(!r.ok||!data.ok)throw new TelegramError(data.error_code||r.status,!!data.description?.includes('message is not modified'));
+   const data=await r.json() as {ok:boolean;result:T;error_code?:number;description?:string;parameters?:{retry_after?:number}};
+   if(!r.ok||!data.ok){
+    const status=data.error_code||r.status;
+    const wait=status===429?Math.min(2147483647,Math.max(1,Number(data.parameters?.retry_after)||5)*1000):0;
+    // Retry only an explicit rate-limit rejection, never replay the command.
+    if(wait&&retry&&method!=='getUpdates'){
+     await this.pause(wait);
+     if(!this.abort.signal.aborted)return this.call<T>(method,body,timeout,false);
+    }
+    throw new TelegramError(status,!!data.description?.includes('message is not modified'),wait);
+   }
    return data.result;
   }catch(e){if(e instanceof TelegramError)throw e;throw new TelegramError(0)}
  }
@@ -32,7 +42,7 @@ export class TelegramRunner{
     const status=e instanceof TelegramError?e.status:0;
     this.error=status===401||status===404?'Токен Telegram недействителен.':status===409?'Бот уже подключён к другому процессу или webhook.':'Telegram временно недоступен. Повторяем подключение.';
     if(status===401||status===404)break;
-    await this.pause(status===409?15000:5000);
+    await this.pause(e instanceof TelegramError&&e.retryAfter?e.retryAfter:status===409?15000:5000);
    }
   }
  }

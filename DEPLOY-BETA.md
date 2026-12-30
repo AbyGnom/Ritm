@@ -1,4 +1,6 @@
-# Ритм: закрытая альфа с друзьями
+# Ритм · закрытая бета
+
+Перед запуском сверьте [контрольный список релиза](RELEASE.md). Конфигурация Render использует ветку `beta-host`. Изменения в `preview/ritm-ui` сами туда не попадают.
 
 [![Deploy to Render](https://render.com/images/deploy-to-render-button.svg)](https://render.com/deploy?repo=https%3A%2F%2Fgithub.com%2FAbyGnom%2FRitm%2Ftree%2Fbeta-host)
 

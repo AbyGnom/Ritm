@@ -72,7 +72,7 @@ async function main(){
     PRISMA_HIDE_UPDATE_MESSAGE:'1',DATABASE_URL:'postgresql://ritm_qa:'+password+'@127.0.0.1:'+dbPort+'/'+db});
   // Prisma CLI finds the nearest package.json. Generated clients resolve
   // their .env relative to node_modules/.prisma/client, independent of cwd.
-  for(const name of ['src','test','prisma','package.json','tsconfig.json','node_modules/@prisma/client','node_modules/.prisma/client']){
+  for(const name of ['src','test','prisma','release-check.mjs','package.json','tsconfig.json','node_modules/@prisma/client','node_modules/.prisma/client']){
     fs.cpSync(path.join(backend,name),path.join(cwd,name),{recursive:true,filter:src=>!path.basename(src).startsWith('.env')});
   }
   fs.writeFileSync(path.join(cwd,'qa-check.cjs'),`
@@ -99,6 +99,23 @@ async function main(){
     const files=candidates.filter(file=>!filters.length||filters.some(filter=>file.includes(filter)));
     if(!files.length)throw Error('No matching tests');
     for(const file of files)await suite(file,browser);
+    if(!browser){
+      // Exercise backup and recovery only inside this disposable cluster.
+      const copy=db+'_restore',dump=path.join(cwd,'qa.dump');
+      run(pg('pg_dump'),['-Fc','--no-owner','-f',dump,db]);
+      run(pg('createdb'),[copy]);
+      run(pg('pg_restore'),['--exit-on-error','--single-transaction','--no-owner','-d',copy,dump]);
+      const query=(database,sql)=>execFileSync(pg('psql'),['-XAt','-v','ON_ERROR_STOP=1','-d',database,'-c',sql],{cwd,env,encoding:'utf8'}).trim();
+      const snapshot=database=>{
+        const tables=query(database,"SELECT tablename FROM pg_tables WHERE schemaname='public' ORDER BY tablename").split(/\r?\n/);
+        if(!tables.includes('MeetingMessage')||!tables.includes('_prisma_migrations'))throw Error('Incomplete schema');
+        return query(database,tables.map(name=>'SELECT count(*) FROM "' + name.replaceAll('"','""') + '"').join(';'));
+      };
+      if(snapshot(db)!==snapshot(copy))throw Error('Restore row counts differ');
+      run(node,[require.resolve('prisma/build/index.js'),'migrate','status']);
+      run(node,[require.resolve('prisma/build/index.js'),'migrate','diff','--from-schema-datasource','prisma/schema.prisma','--to-schema-datamodel','prisma/schema.prisma','--exit-code']);
+      console.log('PASS PostgreSQL backup, restore and table counts');
+    }
   } finally {run(pg('pg_ctl'),['-D',data,'-m','fast','-w','stop'])}
 }
 main().then(()=>fs.rmSync(cwd,{recursive:true,force:true,maxRetries:4})).catch(e=>{console.error(e.message);process.exitCode=1});
