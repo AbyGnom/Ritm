@@ -29,6 +29,7 @@ process.exitCode=1; // An unexpected browser exit must not count as a pass.
  await c('Page.navigate',{url:base+'/#create'});
  const click=selector=>ev('document.querySelector('+JSON.stringify(selector)+').click()');
 
+ const scene=require('./check-boss-scene.cjs')({c,ev,until,snap,click});
  await until("document.querySelector('[data-quick]')!==null");
  assert(await ev("!document.querySelector('#guest-names-field') && !document.querySelector('#guests')"));
  await click('[data-action=quick-company]');
@@ -51,6 +52,7 @@ process.exitCode=1; // An unexpected browser exit must not count as a pass.
  await c('Page.navigate',{url:base+'/?friendQA=1'+new URL(url).hash});
  await until("!!document.querySelector('[data-action=company-join]')");
  assert(await ev("document.querySelector('main').textContent.includes('Друг QA')"));
+ await scene('trail');
  await click('[data-action=company-join]');
  await until("location.hash.startsWith('#group/') && document.querySelector('.company-workspace')");
  for(const width of [320,390,1024,1440]){

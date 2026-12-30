@@ -156,6 +156,7 @@ body:not([data-view=home]) .card.result-highlight {
 #main .quick-form .quick-setup > .quiet {justify-self:start;align-self:start;padding-left:0}
 body[data-view=guest] .server-guest .page-intro h1 {font-size:clamp(26px,4vw,48px)}
 body[data-view=guest] .server-guest .vote-option {min-height:56px;padding-block:10px}
+@media(max-width:380px){body[data-view=create] #main .page-intro.with-hero h1{font-size:clamp(24px,7.8vw,30px)}}
 @media(max-width:820px){
  #main .quick-form {grid-template-columns:1fr}
  .quick-form .quick-summary {border-left:0;border-top:1px solid var(--hairline)}
@@ -163,8 +164,8 @@ body[data-view=guest] .server-guest .vote-option {min-height:56px;padding-block:
  #main .quick-plan {flex-direction:column;align-items:flex-start;justify-content:center;gap:6px;padding:10px;font-size:14px}
  .quick-periods .btn {padding-inline:10px}
  body[data-view=create] #main .page-intro.with-hero {min-height:0;margin-bottom:8px}
- body[data-view=guest] .server-guest:has(#server-guest-form,#server-join-form) .workspace-boss {display:none}
- body[data-view=guest] .server-guest:has(#server-guest-form,#server-join-form) .page-intro {display:block;min-height:0;padding-block:8px;margin-bottom:4px}
+ body[data-view=guest] .server-guest:has(#server-guest-form,#server-join-form) .workspace-boss-stage {height:118px!important}
+ body[data-view=guest] .server-guest:has(#server-guest-form,#server-join-form) .page-intro {min-height:0;padding-block:8px;margin-bottom:4px}
  #main #server-guest-form,#main .server-guest .card.stack {gap:12px}
 }
 

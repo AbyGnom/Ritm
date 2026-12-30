@@ -209,7 +209,7 @@ export function createMascot(scene,camera,story,kind,lookup,centers,dxs,dzs,opti
     const a=station(chapter,scale);supportY=a.y;supportZ=a.z;
     if(phase==='station'){
      settled+=dt;
-     if(pending&&settled>.10){const n=poseKind==='seat'?(clicks%2?'SitWave':'SitBelly'):poseKind==='lean'?'LeanWave':clicks%2?'Wave':'Jump';pending='';startGesture(n);lastInput=now}
+     if(pending&&settled>.10){const n=options.gestures?.[(clicks-1)%options.gestures.length]??(poseKind==='seat'?(clicks%2?'SitWave':'SitBelly'):poseKind==='lean'?'LeanWave':clicks%2?'Wave':'Jump');pending='';startGesture(n);lastInput=now}
      else if(extra&&now>=extraUntil){extra='';play(poseFor(chapter));lastInput=now}
      else if(!extra&&now-lastInput>4.5){
       const pool=options.pool||(poseKind==='seat'?['SitBelly','SitWave','Sit']:poseKind==='lean'?['LeanWave','Lean']:idleCycle);

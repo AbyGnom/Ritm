@@ -1,3 +1,4 @@
+import {makeVignette} from './vignettes.js';
 import {createPostOffice} from './post-office.js';
 import * as T from 'three';
 import {createMascot} from './mascot.js';
@@ -119,21 +120,26 @@ export function createWorkspaceMascot(){
  if(!renderer){const replacement=canvas.cloneNode();canvas.replaceWith(replacement);canvas=replacement;ctx=canvas.getContext('2d')}
  let furniture=null,campScene=null,sceneClock=0,campClock=0,propStart=null,headRest=null,campLip=null,bleed=0,bleedX=0;
  const mail=mode==='post-office'&&renderer?createPostOffice(scene):null;
- let mailYaw=0;
- if(mail){
-  furniture=mail.group;
+ const vignette=renderer?makeVignette(scene,mode):null;
+ const tabletop=mail||vignette;
+ let tabletopYaw=0;
+ if(tabletop){
+  furniture=tabletop.group;
   camera.position.y=.95;camera.lookAt(0,0,0);
  }
- function updateMail(dt){
+ function updateTabletop(dt){
+  if(vignette)tabletopYaw=vignette.update(sceneClock,enabled());
   if(!mail)return;
-  const privacy=document.activeElement?.matches('#server-auth-form input[type=password],#external-code');
-  mailYaw=mail.update(sceneClock,dt,enabled(),privacy);
+  const privacy=document.activeElement?.matches('#server-auth-form input[type=password],#external-code,#email-reset-password-form input[type=password]');
+  tabletopYaw=mail.update(sceneClock,dt,enabled(),privacy);
   host.dataset.mailPose=privacy?'private':'welcome';
  }
- const room=mode==='campfire-room',camp=(mode==='campfire'||room)&&!!renderer,rest=(mode==='lounge'||camp)&&!!renderer,scaleFor=(hh,hw)=>mail?Math.min(hh*1.31,hw*1.12,3.3):Math.min(hh*(camp?1.12:rest?1.00:1.30),hw*(room?.49:camp?.70:rest?.65:1.55),camp?2.45:2.72);
+ const room=mode==='campfire-room',camp=(mode==='campfire'||room)&&!!renderer,rest=(mode==='lounge'||camp)&&!!renderer,scaleFor=(hh,hw)=>tabletop?Math.min(hh*1.31,hw*1.12,3.3):Math.min(hh*(camp?1.12:rest?1.00:1.30),hw*(room?.49:camp?.70:rest?.65:1.55),camp?2.45:2.72);
  if(camp){camera.position.y=room?.85:-.28;camera.lookAt(0,-.28,0)}
  const options={hookChair:rest,kind:rest?'seat':'stand',pose:rest?'Sit':'Idle',scale:scaleFor,
-  get pool(){
+  gestures:vignette?.actions,
+ get pool(){
+   if(vignette)return vignette.actions;
    if(rest)return ['Sit'];
    switch(document.body.dataset.view){
     case 'account':case 'guest':return ['Wave','Sway','LookAround'];
@@ -142,8 +148,8 @@ export function createWorkspaceMascot(){
     default:return ['RubBelly','Sway','ScratchHead']
    }
   },
-  station:s=>rest?{kind:'seat',x:CHAIR_X*s,y:CHAIR_SUPPORT*s,z:CHAIR_Z*s}:{kind:'stand',x:mail?-.258*s:0,y:-.50*s,z:0},
-  restTransform(actor){if(mail)actor.rotation.set(0,mailYaw,0,'YXZ');else if(rest)actor.rotation.set(0,CHAIR_YAW,0,'YXZ')},
+  station:s=>rest?{kind:'seat',x:CHAIR_X*s,y:CHAIR_SUPPORT*s,z:CHAIR_Z*s}:{kind:'stand',x:tabletop?-.258*s:0,y:-.50*s,z:0},
+  restTransform(actor){if(tabletop)actor.rotation.set(0,tabletopYaw,0,'YXZ');else if(rest)actor.rotation.set(0,CHAIR_YAW,0,'YXZ')},
   decorate(model,actor){if(rest){props=makeProps(model,actor,camp)}},
   poseProps(model,actor,state,t,hook,phase='',u=0){
    if(!props)return;
@@ -270,10 +276,10 @@ export function createWorkspaceMascot(){
   if(camp&&!furniture){campScene=createCampfire(scene,()=>{if(!dead){host.dataset.pudgeReady=campScene?.pudge?.ready?'true':'false';draw();request()}},room);furniture=campScene.group;host.dataset.campReady='true';if(room){try{campScene.setOccupants(JSON.parse(host.dataset.avatarSeats||'[]'))}catch{}}}
   if(rest&&renderer&&!furniture){furniture=lounge(scene,1);furniture.addEventListener('palm-ready',()=>{if(!dead){host.dataset.palmReady='true';draw();request()}})}
   if(furniture){const hh=Math.tan(camera.fov*Math.PI/360)*camera.position.z;furniture.scale.setScalar(scaleFor(hh,hh*camera.aspect))}
-  stamp=0;updateMail(0);mascot.update(0,0,0,enabled(),w<220);draw();positionInvites();request()
+  stamp=0;updateTabletop(0);mascot.update(0,0,0,enabled(),w<220);draw();positionInvites();request()
  }
- function tick(now){raf=0;if(dead||!visible||document.hidden||hookDriving)return;host.dataset.workspaceFrames=String((Number(host.dataset.workspaceFrames)||0)+1);const dt=stamp?Math.min(.08,(now-stamp)/1000):0;stamp=now;if(enabled()){sceneClock+=dt;if(camp)campClock+=dt}updateMail(dt);mascot.update(0,0,dt,enabled(),w<220);draw();if(enabled())request()}
- function greet(){if(mail&&enabled())mail.send(sceneClock);if(camp){if(enabled()&&!hookDriving&&sipAmount(campClock)<.01){campClock=Math.floor(campClock/8)*8+1.6;request()}return}if(mascot.click(enabled()))request()}
+ function tick(now){raf=0;if(dead||!visible||document.hidden||hookDriving)return;host.dataset.workspaceFrames=String((Number(host.dataset.workspaceFrames)||0)+1);const dt=stamp?Math.min(.08,(now-stamp)/1000):0;stamp=now;if(enabled()){sceneClock+=dt;if(camp)campClock+=dt}updateTabletop(dt);mascot.update(0,0,dt,enabled(),w<220);draw();if(enabled())request()}
+ function greet(){if(hookDriving)return;if(vignette&&enabled())vignette.trigger(sceneClock);if(mail&&enabled())mail.send(sceneClock);if(camp){if(enabled()&&!hookDriving&&sipAmount(campClock)<.01){campClock=Math.floor(campClock/8)*8+1.6;request()}return}if(mascot.click(enabled()))request()}
  function motion(){stamp=0;if(camp&&!enabled())campClock=0;request()}
  function ready(){fit()}
  function positionInvites(){

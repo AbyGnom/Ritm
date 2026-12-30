@@ -14,7 +14,7 @@ import { IntegrationsModule } from './integrations.module';
 import {miniEnabled,validateMiniConfig} from './telegram-mini';
 import {validateMailConfig} from './email-auth';
 @Controller()
-class HealthController { constructor(private readonly db:PrismaService){} @Get('health') async health(){try{await this.db.$queryRaw`SELECT 1`;const release=process.env.RENDER_GIT_COMMIT||process.env.NF_GIT_SHA||process.env.RITM_RELEASE_SHA||'';return {ok:true,version:'0.3.10',...(/^[0-9a-f]{40}$/i.test(release)?{release}: {})}}catch{throw new ServiceUnavailableException('База данных недоступна.')}} }
+class HealthController { constructor(private readonly db:PrismaService){} @Get('health') async health(){try{await this.db.$queryRaw`SELECT 1`;const release=process.env.RENDER_GIT_COMMIT||process.env.NF_GIT_SHA||process.env.RITM_RELEASE_SHA||'';return {ok:true,version:'0.3.11',...(/^[0-9a-f]{40}$/i.test(release)?{release}: {})}}catch{throw new ServiceUnavailableException('База данных недоступна.')}} }
 @Module({imports:[DatabaseModule,AuthModule,MeetingsModule,CompaniesModule,IntegrationsModule],controllers:[HealthController]})
 class AppModule{}
 async function bootstrap(){
